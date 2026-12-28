@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16
+    environment: {POSTGRES_PASSWORD: demo, POSTGRES_DB: sales}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./demo:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "sales", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 30
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment: {CLICKHOUSE_USER: sales, CLICKHOUSE_PASSWORD: demo}
+    volumes: ["ch:/var/lib/clickhouse"]
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "sales", "--password", "demo", "--query", "SELECT 1"]
+      interval: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+  app:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      SCAN_ROWS: ${SCAN_ROWS:-10000}
+      TTL: ${TTL:-30}
+      INTERVAL: ${INTERVAL:-60}
+    volumes: ["./docs:/service/docs"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      redis: {condition: service_started}
+volumes:
+  pg:
+  ch:
