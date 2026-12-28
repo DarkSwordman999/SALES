@@ -22,8 +22,6 @@ jobs:
         run: docker compose exec -T -e BENCH_DEMO=1 app python -m app benchmark
       - if: github.event_name != 'pull_request'
         run: |
-          curl -fsSL --retry 3 --max-time 120 'https://data.mendeley.com/public-files/datasets/27x8mjm8k4/files/0f2e12a6-6110-4bda-b343-63a76234fa02/file_downloaded' -o /tmp/history.csv
-          docker compose cp /tmp/history.csv app:/tmp/history.csv
           docker compose exec -T -e BENCH_DEMO=1 app python -m tests.history
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v6
@@ -31,6 +29,6 @@ jobs:
           name: benchmarks
           path: |
             storage/docs/benchmarks.md
-            storage/docs/history.md
+            storage/docs/history-results.md
       - if: failure()
         run: docker compose logs

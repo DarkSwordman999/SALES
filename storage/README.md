@@ -4,6 +4,8 @@ MVP для кассового контура SALES. Запускайте ком�
 
 [Схема проекта и пример возврата](../docs/data-paths.md) · [Журнал изменений](CHANGELOG.md)
 
+[CDC, мониторинг, обновление и восстановление](docs/operations.md) · [Нагрузочный тест](docs/history.md)
+
 ## Запуск
 
 ```sh
@@ -50,7 +52,7 @@ curl http://localhost:8000/health
 
 Сверено с README, docs/database.md, DATA/create_tables и operations/install.sql исходного проекта. demo/02.sql — копия исходного установщика. Compose создаёт упрощённые справочники и одно тестовое списание на пустом томе. У исторического sales_retail собственные идентификаторы, а public."ПРОДАЖА" не имеет уникального чека. Эти наборы не импортируются.
 
-Для подключения используйте копию SALES с установленным sales_operations. Передайте app через compose override PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD. Адрес должен быть доступен из app и ClickHouse. Для отдельного стенда используйте собственные тома и проект Compose. Не применяйте demo/*.sql к существующей базе. init-db меняет обе кассовые таблицы, добавляет триггеры в том числе к справочникам и создаёт bridge. Требуются права владельца. Сначала проверьте резервную копию. Демопароли, передача реквизитов в табличную функцию и отсутствие авторизации подходят только для изолированного стенда.
+Для подключения используйте копию SALES с установленным sales_operations. Передайте app через compose override PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD. Адрес должен быть доступен из app и ClickHouse. Для отдельного стенда используйте собственные тома и проект Compose. Не применяйте demo/*.sql к существующей базе. init-db меняет обе кассовые таблицы, добавляет триггеры в том числе к справочникам и создаёт bridge. Требуются права владельца. Сначала проверьте резервную копию. Демопароли, передача реквизитов в табличную функцию и отключённая по умолчанию проверка токена подходят только для изолированного стенда.
 
 ## Проверка на отдельном демостенде
 
@@ -59,7 +61,7 @@ curl http://localhost:8000/health
 ```sh
 docker compose up -d --build
 docker compose exec app python -m pytest -q
-docker compose exec -e TEST_PG=1 -e TEST_CH=1 app python -m pytest tests/test_integration.py -q
+docker compose exec -e TEST_PG=1 -e TEST_CH=1 app python -m pytest tests/test_integration.py tests/test_resilience.py -q
 docker compose exec app python -m app verify
 docker compose exec -e BENCH_DEMO=1 app python -m app benchmark
 docker compose down

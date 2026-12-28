@@ -1,5 +1,7 @@
 """Disposable Compose demo only. Replay public Mendeley rows, preserving absolute amounts."""
 
+import gzip, io
+from tests.fixture import FIXTURE
 import csv, hashlib, os, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -9,13 +11,14 @@ from app.db import pg
 from app.router import query
 from app.sync import run
 
-SHA = "da4763939baed1f46bfca7e893f9512a0294544494b1e794e5b8f2c59efbd2a1"
+SHA = "98789ecbc547bb6d5dd649490ac007fc2242cf7f1b966f68558e00a5537bbd63"
 
 
 def prepare(file):
-    if hashlib.sha256(file.read_bytes()).hexdigest() != SHA:
+    data = gzip.decompress(file.read_bytes())
+    if hashlib.sha256(data).hexdigest() != SHA:
         raise ValueError("Unexpected sales CSV")
-    with pg() as p, file.open(encoding="utf-8-sig", newline="") as stream:
+    with pg() as p, io.StringIO(data.decode("utf8")) as stream:
         p.execute(
             "CREATE TEMP TABLE raw(id serial, shop text,sku text, sold date, amount numeric, refunded bool)"
         )
@@ -105,7 +108,7 @@ if __name__ == "__main__":
         "|Источник × повторы, строк|Всего чеков|Снимок, с|p50, мс|p95, мс|Запросов/с|",
         "|---:|---:|---:|---:|---:|---:|",
     ]
-    for count in prepare(Path("/tmp/history.csv")):
+    for count in prepare(FIXTURE):
         lines.append(exercise(count))
         print(lines[-1], flush=True)
-    Path("docs/history.md").write_text("\n".join(lines) + "\n", encoding="utf8")
+    Path("docs/history-results.md").write_text("\n".join(lines) + "\n", encoding="utf8")
