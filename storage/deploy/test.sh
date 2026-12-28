@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ "${GITHUB_ACTIONS:-}" != true || ! "${COMPOSE_PROJECT_NAME:-}" =~ ^sales-ci-[0-9]+-[0-9]+$ || -e .runtime ]]; then
+  echo "Disposable GitHub Actions checkout required" >&2
+  exit 1
+fi
 dc() { docker compose "$@"; }
 export SCAN_ROWS=0
 bash init.sh --ci
@@ -41,6 +45,20 @@ dc exec -T api python - <<'PY'
 from app.db import pg
 from pathlib import Path
 assert not Path('/run/secrets/pg_root').exists()
+import urllib.request,urllib.error
+try:
+    urllib.request.urlopen("http://127.0.0.1:8000/metrics")
+except urllib.error.HTTPError as error:
+    assert error.code==401
+else:
+    raise AssertionError("Anonymous metrics access")
+from app.security import secret
+try:
+    secret("missing_password","demo")
+except FileNotFoundError:
+    pass
+else:
+    raise AssertionError("Unexpected fallback to demo password")
 with pg() as p:
     assert not p.execute("select has_table_privilege(current_user,'sales_operations.sale','UPDATE')").fetchone()[0]
     assert not p.execute("select has_schema_privilege(current_user,'bridge','CREATE')").fetchone()[0]

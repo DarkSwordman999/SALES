@@ -6,6 +6,8 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    env:
+      COMPOSE_PROJECT_NAME: sales-ci-${{ github.run_id }}-${{ github.run_attempt }}
     defaults:
       run:
         working-directory: storage/deploy
