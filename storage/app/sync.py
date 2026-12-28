@@ -1,3 +1,4 @@
+from .security import production
 import os
 from .db import pg, ch
 from .registry import facts
@@ -18,6 +19,14 @@ def verify(p, c, m, expected=None):
 
 
 def load(c, m, source, mark):
+    if production():
+        # Stream staged rows. No PostgreSQL credentials in ClickHouse SQL or logs.
+        columns = list(m.fields) + ["_version", "_is_deleted"]
+        with pg() as p, p.cursor(name="sales_batch") as cursor:
+            cursor.execute(f"SELECT {','.join(columns)} FROM bridge.{source}")
+            while chunk := cursor.fetchmany(25000):
+                c.insert(m.ch, chunk, column_names=columns)
+        return
     args = [
         os.getenv("PGHOST", "postgres") + ":" + os.getenv("PGPORT", "5432"),
         os.getenv("PGDATABASE", "sales"),

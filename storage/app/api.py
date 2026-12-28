@@ -1,4 +1,4 @@
-import secrets
+from .security import production, tokens, check
 from fastapi import Header, Response
 from fastapi.responses import JSONResponse
 from psycopg import OperationalError
@@ -24,7 +24,9 @@ logging.basicConfig(level=logging.INFO)
 async def lifespan(app):
     scheduler = BackgroundScheduler()
     interval = int(os.getenv("INTERVAL", "60"))
-    if interval > 0:
+    if production():
+        tokens()
+    elif interval > 0:
         scheduler.add_job(run, "interval", seconds=interval, max_instances=1)
         scheduler.start()
     yield
@@ -32,15 +34,16 @@ async def lifespan(app):
         scheduler.shutdown()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    lifespan=lifespan,
+    docs_url=None if production() else "/docs",
+    redoc_url=None if production() else "/redoc",
+    openapi_url=None if production() else "/openapi.json",
+)
 
 
 def authorize(header):
-    token = os.getenv("SALES_TOKEN")
-    if token and not secrets.compare_digest(
-        (header or "").encode(), ("Bearer " + token).encode()
-    ):
-        raise HTTPException(401, "Bearer token required")
+    check(header, "write")
 
 
 async def unavailable(request, exc):
@@ -52,7 +55,8 @@ for error in (OperationalError, ClickHouseError, HTTPError):
 
 
 @app.get("/metrics")
-def metrics():
+def metrics(authorization: str | None = Header(None)):
+    check(authorization, "monitor")
     with pg() as p:
         pending.set(p.execute("SELECT count(*) FROM bridge.pending").fetchone()[0])
         for entity in ("sale", "stock"):
@@ -68,8 +72,7 @@ def metrics():
 
 @app.post("/query")
 def dispatch(q: Query | Sale | Refund, authorization: str | None = Header(None)):
-    if isinstance(q, (Sale, Refund)):
-        authorize(authorization)
+    check(authorization, "write" if isinstance(q, (Sale, Refund)) else "read")
     try:
         return query(q)
     except (IntegrityError, errors.RaiseException) as e:
@@ -81,8 +84,22 @@ def sync(
     mode: Literal["sync-full", "sync-inc", "verify"] = "sync-inc",
     authorization: str | None = Header(None),
 ):
+    if production():
+        raise HTTPException(404)
     authorize(authorization)
     return run(mode)
+
+
+@app.get("/live")
+def live():
+    return {"ok": True}
+
+
+@app.get("/ready")
+def ready():
+    with pg() as p:
+        p.execute("SELECT 1 FROM bridge.state LIMIT 1")
+    return {"ok": True}
 
 
 @app.get("/health")

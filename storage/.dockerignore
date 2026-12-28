@@ -1,3 +1,11 @@
 .git
 .env
 **/__pycache__
+
+**/.env*
+**/*.key
+**/*.pem
+**/*.dump
+**/secrets/**
+**/.runtime/**
+**/.pytest_cache/**

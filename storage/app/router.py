@@ -1,3 +1,4 @@
+from .security import production, secret
 from .metrics import latency, fallback
 from clickhouse_connect.driver.exceptions import ClickHouseError
 from urllib3.exceptions import HTTPError
@@ -15,6 +16,7 @@ log = logging.getLogger("sales.router")
 log.setLevel(logging.INFO)
 cache = redis.Redis.from_url(
     os.getenv("REDIS_URL", "redis://redis"),
+    password=secret("redis_password") if production() else None,
     socket_connect_timeout=0.3,
     socket_timeout=0.3,
 )

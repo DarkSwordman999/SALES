@@ -2,3 +2,11 @@ __pycache__/
 .pytest_cache/
 .env
 .ruff_cache/
+
+.runtime/
+*.pem
+*.key
+*.dump
+*.dump.sha256
+.env.*
+!.env.example

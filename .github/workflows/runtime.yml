@@ -1,0 +1,20 @@
+name: SALES secured runtime
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: storage/deploy
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash test.sh
+      - if: failure()
+        run: docker compose logs --tail 60 | sed -E 's/[[:xdigit:]]{64}/[redacted]/g'
+      - if: always()
+        run: docker compose down -v

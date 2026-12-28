@@ -1,0 +1,130 @@
+name: sales-secure
+x-runtime: &runtime
+  image: sales-runtime:${RELEASE:-local}
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  read_only: true
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 128
+  mem_limit: 768m
+  networks: [backend]
+  restart: unless-stopped
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sales
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_root
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    volumes: [pg:/var/lib/postgresql/data]
+    secrets: [pg_root]
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres","-d","sales","-h","127.0.0.1"]
+      interval: 3s
+      retries: 40
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    entrypoint: ["/bin/bash","-ec",'export CLICKHOUSE_PASSWORD="$$(cat /run/secrets/ch_root)"; exec /entrypoint.sh']
+    environment: {CLICKHOUSE_USER: sales_admin, CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"}
+    secrets: [ch_root]
+    volumes: [ch:/var/lib/clickhouse]
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://127.0.0.1:8123/ping | grep Ok"]
+      interval: 3s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    command: ["sh","-ec",'umask 077; printf "requirepass %s\n" "$$(cat /run/secrets/redis_password)" > /tmp/redis.conf; exec redis-server /tmp/redis.conf --appendonly no --save "" --maxmemory 128mb --maxmemory-policy allkeys-lru']
+    user: redis
+    read_only: true
+    tmpfs: ["/tmp:size=4m,mode=1777"]
+    cap_drop: [ALL]
+    secrets: [redis_password]
+    networks: [backend]
+    restart: unless-stopped
+  migrate:
+    <<: *runtime
+    restart: "no"
+    command: ["python","-m","app.provision"]
+    environment: {PGUSER: postgres, CH_USER: sales_admin}
+    secrets:
+      - {source: pg_root, target: PGPASSWORD}
+      - {source: ch_root, target: CH_PASSWORD}
+      - pg_api
+      - pg_sync
+      - ch_api
+      - ch_sync
+    depends_on:
+      postgres: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+  api:
+    <<: *runtime
+    environment: {PGUSER: sales_api, CH_USER: sales_api, INTERVAL: "0", SCAN_ROWS: "${SCAN_ROWS:-10000}"}
+    secrets:
+      - {source: pg_api, target: PGPASSWORD}
+      - {source: ch_api, target: CH_PASSWORD}
+      - redis_password
+      - read_token
+      - write_token
+      - monitor_token
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=4)"]
+      interval: 5s
+      retries: 18
+  worker:
+    <<: *runtime
+    command: ["python","-m","app.worker"]
+    environment: {PGUSER: sales_sync, CH_USER: sales_sync, INTERVAL: "${INTERVAL:-60}"}
+    secrets:
+      - {source: pg_sync, target: PGPASSWORD}
+      - {source: ch_sync, target: CH_PASSWORD}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD","python","-c","import os,time; assert time.time()-os.stat('/tmp/last-success').st_mtime < int(os.environ['INTERVAL'])*2+60"]
+      interval: 5s
+      retries: 25
+  edge:
+    image: nginx:1.28-alpine
+    entrypoint: ["nginx","-g","daemon off;"]
+    user: "101:101"
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend,front]
+    restart: unless-stopped
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:8443:8443"]
+    secrets: [tls_key,tls_cert]
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  pg:
+  ch:
+networks:
+  backend: {internal: true}
+  front: {}
+secrets:
+  pg_root: {file: ./.runtime/pg_root}
+  pg_api: {file: ./.runtime/pg_api}
+  pg_sync: {file: ./.runtime/pg_sync}
+  ch_root: {file: ./.runtime/ch_root}
+  ch_api: {file: ./.runtime/ch_api}
+  ch_sync: {file: ./.runtime/ch_sync}
+  redis_password: {file: ./.runtime/redis_password}
+  read_token: {file: ./.runtime/read_token}
+  write_token: {file: ./.runtime/write_token}
+  monitor_token: {file: ./.runtime/monitor_token}
+  tls_key: {file: ./.runtime/tls_key}
+  tls_cert: {file: ./.runtime/tls_cert}
