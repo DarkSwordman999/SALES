@@ -52,6 +52,7 @@ def test_registers():
 @pytest.mark.skipif(not os.getenv("TEST_CH"), reason="compose only")
 def test_pipeline(caplog, monkeypatch):
     monkeypatch.setattr(router, "threshold", 0)
+    assert router.cache.ping()
     run("sync-full")
     with pg() as p:
         p.execute(
@@ -61,6 +62,8 @@ def test_pipeline(caplog, monkeypatch):
             p.execute(
                 "SELECT sales_operations.record_sale(1,1,'test',gen_random_uuid()::text,1)"
             )
+    run()
+    with pg() as p:
         p.execute("SELECT bridge.refund(max(sale_id)) FROM bridge.sale")
         p.execute(
             "DELETE FROM sales_operations.sale WHERE sale_id=(SELECT max(sale_id)-1 FROM bridge.sale)"
@@ -79,6 +82,7 @@ def test_pipeline(caplog, monkeypatch):
     )
     caplog.clear()
     a = router.query(q)
+    assert list(router.cache.scan_iter(match="sales:*"))
     b = router.query(q)
     router.query(dict(table="sale", filters=[dict(field="sale_id", value=1)]))
     assert [
