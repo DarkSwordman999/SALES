@@ -1,0 +1,58 @@
+{
+  "primary_before": "pg3",
+  "primary_after": "pg1",
+  "baseline": {
+    "attempts": 740,
+    "confirmed": 740,
+    "errors": {},
+    "confirmed_per_s": 73.81,
+    "p95_ms": 16.9,
+    "backends": [
+      "api1",
+      "api2"
+    ]
+  },
+  "api_loss": {
+    "attempts": 386,
+    "confirmed": 382,
+    "errors": {
+      "TimeoutError": 4
+    },
+    "confirmed_per_s": 38.03,
+    "p95_ms": 16.41,
+    "backends": [
+      "api1",
+      "api2"
+    ],
+    "gap_s": 5.146
+  },
+  "primary_loss": {
+    "attempts": 4542,
+    "confirmed": 2846,
+    "errors": {
+      "503": 1696
+    },
+    "confirmed_per_s": 47.42,
+    "p95_ms": 17.19,
+    "backends": [
+      "api2"
+    ],
+    "gap_s": 21.594
+  },
+  "recovered": {
+    "attempts": 732,
+    "confirmed": 732,
+    "errors": {},
+    "confirmed_per_s": 73.11,
+    "p95_ms": 17.77,
+    "backends": [
+      "api1",
+      "api2"
+    ]
+  },
+  "acknowledged": 4700,
+  "committed": 4700,
+  "uncertain_commits": 0,
+  "missing": 0,
+  "stock": 95300
+}

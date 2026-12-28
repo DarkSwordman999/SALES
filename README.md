@@ -2,6 +2,7 @@
 
 [![Тесты хранилища](https://github.com/DarkSwordman999/SALES/actions/workflows/storage.yml/badge.svg?branch=main)](https://github.com/DarkSwordman999/SALES/actions/workflows/storage.yml)
 [![Защищённый профиль Linux](https://github.com/DarkSwordman999/SALES/actions/workflows/runtime.yml/badge.svg?branch=main)](https://github.com/DarkSwordman999/SALES/actions/workflows/runtime.yml)
+[![Переключение PostgreSQL](https://github.com/DarkSwordman999/SALES/actions/workflows/ha.yml/badge.svg?branch=main)](https://github.com/DarkSwordman999/SALES/actions/workflows/ha.yml)
 
 Как продать последнюю единицу товара ровно один раз и быстро посчитать выручку по сети? В SALES касса записывает чек и меняет остаток в одной транзакции PostgreSQL. Для тяжёлых отчётов FastAPI выбирает проверенную копию в ClickHouse. В каждом ответе видны движок и причина выбора.
 
@@ -10,6 +11,7 @@
 | Проверка | Результат | Доказательства |
 |---|---|---|
 | Две кассы одновременно продают последний товар | **1 чек**, остаток **0** | [Тест блокировки](operations/test_concurrent_sale.py) |
+| Остановка API и ведущего PostgreSQL под нагрузкой | **4 700 из 4 700** подтверждённых продаж сохранились | [Схема кластера, ошибки и задержки](storage/ha/) |
 | Сверка аналитики с PostgreSQL при четырёх параллельных запросах | **80 из 80** ответов совпали | [Два объёма данных и задержки](storage/docs/history.md) |
 | Перенос PostgreSQL → SQL Server | Совпали результаты **4 отчётов** и число строк в каждой из **10 таблиц** | [Протокол миграции](results/migration_results.txt) |
 
@@ -59,6 +61,14 @@ docker compose exec app python -m app verify
 ```
 
 Команды рассчитаны на Bash. В PowerShell задайте обе переменные через [файл .env](docs/data-paths.md#как-проследить-один-возврат) и запускайте команду с `docker compose up`. В [Swagger UI](http://localhost:8000/docs) дважды отправьте [запрос выручки](docs/data-paths.md#как-проследить-один-возврат) за 30 секунд. Ожидайте сумму **12,3400** и смену `engine` с `clickhouse` на `cache`. Для остановки выполните `docker compose down`.
+
+## Что происходит при отказе кассовой базы
+
+На [стенде с Patroni](storage/ha/) три PostgreSQL работают с синхронной репликацией, три участника etcd координируют выборы, HAProxy распределяет продажи между двумя API. Во время нагрузки из четырёх потоков CI принудительно остановил один API, затем ведущий PostgreSQL.
+
+В [контрольном прогоне](https://github.com/DarkSwordman999/SALES/actions/runs/52363753849) пауза при смене ведущего составила **21,594 с**. Из 6 400 попыток за весь тест **1 696** получили HTTP 503 и **4** завершились по тайм-ауту. Все подтверждённые чеки сохранились. После возврата узлов оба API провели ещё 732 продажи без ошибок. Этот этап входит в итоговые 6 400 попыток.
+
+Эксперимент моделирует отказ контейнеров на одном хосте. [Исходные измерения](storage/ha/run-52363753849.json) · [Как повторить](storage/ha/#воспроизведение)
 
 ## Развёртывание на Linux
 

@@ -11,6 +11,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 storage/ha/test.py
+      - name: Summarize checkout availability
+        run: python3 storage/ha/report.py storage/ha/results.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         with:
           name: failover
