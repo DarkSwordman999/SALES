@@ -28,6 +28,8 @@ services:
       retries: 25
     ports: ["127.0.0.1:8000:8000"]
     environment:
+      BRIDGE_READER: ${BRIDGE_READER:-sales_reader}
+      BRIDGE_READER_PASSWORD: ${BRIDGE_READER_PASSWORD:-reader_demo}
       SALES_TOKEN: ${SALES_TOKEN:-}
       SCAN_ROWS: ${SCAN_ROWS:-10000}
       TTL: ${TTL:-30}

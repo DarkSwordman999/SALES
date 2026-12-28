@@ -111,19 +111,6 @@ def query(logical_query):
                     ).fetchone()
                     reason = "unverified or stale replica"
                     if state:
-                        sql, args = postgres(q)
-                        scan = (
-                            sql.split(" FROM ", 1)[1]
-                            .split(" GROUP BY ")[0]
-                            .split(" ORDER BY ")[0]
-                            .split(" LIMIT ")[0]
-                        )
-                        estimate = p.execute(
-                            "EXPLAIN (FORMAT JSON) SELECT * FROM " + scan, args
-                        ).fetchone()[0][0]["Plan"]["Plan Rows"]
-                        reason = f"estimate={estimate} threshold={threshold}"
-                        if estimate >= threshold:
-                            engine = "clickhouse"
                         if ttl > 0:
                             key = (
                                 "sales:"
@@ -140,6 +127,20 @@ def query(logical_query):
                                 item = local(key)
                                 if item.get("expires", 0) > time.monotonic():
                                     hit = item["data"]
+                        if hit is None:
+                            sql, args = postgres(q)
+                            scan = (
+                                sql.split(" FROM ", 1)[1]
+                                .split(" GROUP BY ")[0]
+                                .split(" ORDER BY ")[0]
+                                .split(" LIMIT ")[0]
+                            )
+                            estimate = p.execute(
+                                "EXPLAIN (FORMAT JSON) SELECT * FROM " + scan, args
+                            ).fetchone()[0][0]["Plan"]["Plan Rows"]
+                            reason = f"estimate={estimate} threshold={threshold}"
+                            if estimate >= threshold:
+                                engine = "clickhouse"
             if hit is not None:
                 engine, reason = "cache", "aggregate TTL hit"
                 rows = json.loads(hit)

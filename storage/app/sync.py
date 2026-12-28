@@ -22,8 +22,8 @@ def load(c, m, source, mark):
         os.getenv("PGHOST", "postgres") + ":" + os.getenv("PGPORT", "5432"),
         os.getenv("PGDATABASE", "sales"),
         source,
-        os.getenv("PGUSER", "postgres"),
-        os.getenv("PGPASSWORD", "demo"),
+        os.getenv("BRIDGE_READER", os.getenv("PGUSER", "postgres")),
+        os.getenv("BRIDGE_READER_PASSWORD", os.getenv("PGPASSWORD", "demo")),
         "bridge",
     ]
     params = {f"a{i}": v for i, v in enumerate(args)}
@@ -60,6 +60,18 @@ def stage(mode):
                 p.execute(
                     f"CREATE UNLOGGED TABLE bridge.batch_{name} AS SELECT * FROM {source}"
                 )
+                if os.getenv("BRIDGE_READER"):
+                    from psycopg import sql
+
+                    reader = sql.Identifier(os.environ["BRIDGE_READER"])
+                    p.execute(
+                        sql.SQL("GRANT USAGE ON SCHEMA bridge TO {}").format(reader)
+                    )
+                    p.execute(
+                        sql.SQL("GRANT SELECT ON bridge.{} TO {}").format(
+                            sql.Identifier("batch_" + name), reader
+                        )
+                    )
                 rows, high = p.execute(
                     f"SELECT count(*),max(_version) FROM bridge.batch_{name}"
                 ).fetchone()
