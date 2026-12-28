@@ -98,6 +98,16 @@ def test_pipeline(caplog, monkeypatch):
                 router.query(spec)["rows"]
                 == router.query(dict(spec, transaction=True))["rows"]
             )
+    for filters in [
+        [dict(field="sale_date", op=">=", value="2000-01-01")],
+        [dict(field="amount", op=">", value="12.0000")],
+        [dict(field="quantity", op="is_null")],
+        [dict(field="updated_at", op=">", value="2000-01-01T00:00:00Z")],
+    ]:
+        spec = dict(table="sale", aggregate="sum", field="amount", filters=filters)
+        actual = router.query(spec)
+        assert actual["engine"] == "clickhouse"
+        assert actual["rows"] == router.query(dict(spec, transaction=True))["rows"]
     run("verify")
 
 

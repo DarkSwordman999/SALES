@@ -11,7 +11,7 @@ jobs:
       INTERVAL: 0
       SCAN_ROWS: 0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: docker compose up --build -d --wait
       - run: curl --retry 30 --retry-connrefused --retry-delay 2 -fsS localhost:8000/health
       - run: docker compose exec -T app python -m pytest -q
@@ -20,7 +20,7 @@ jobs:
       - if: github.event_name != 'pull_request'
         run: docker compose exec -T -e BENCH_DEMO=1 app python -m app benchmark
       - if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: benchmarks
           path: storage/docs/benchmarks.md
