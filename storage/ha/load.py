@@ -5,6 +5,7 @@ import concurrent.futures
 import itertools
 import json
 import math
+import os
 import socket
 import time
 import urllib.error
@@ -102,7 +103,7 @@ def sell(i):
     return str(i), sale_id, backend, status, end, (end - start) * 1000
 
 
-def phase(seconds, fault=None):
+def phase(seconds, fault=None, *, soak=False):
     start = time.monotonic()
     records = []
 
@@ -124,6 +125,7 @@ def phase(seconds, fault=None):
     assert ok
     latencies = sorted(r[5] for r in ok)
     stats = {
+        "duration_s": round(duration, 3),
         "attempts": len(records),
         "confirmed": len(ok),
         "errors": dict(collections.Counter(r[3] for r in records if r[3] != "ok")),
@@ -135,7 +137,7 @@ def phase(seconds, fault=None):
         before = max(r[4] for r in ok if r[4] < cut)
         after = min(r[4] for r in ok if r[4] - r[5] / 1000 >= resumed)
         stats["gap_s"] = round(after - before, 3)
-    else:
+    elif not soak:
         assert len(ok) == len(records)
     confirmed.update({r[0]: r[1] for r in ok})
     print(json.dumps(stats), flush=True)
@@ -154,22 +156,53 @@ def audit():
         assert confirmed.items() <= actual.items(), (
             "Missing or changed acknowledged sale"
         )
-        assert stock == 100000 - len(actual), "Incorrect stock"
+        assert stock == initial_stock - len(actual), "Incorrect stock"
         return len(actual)
 
 
 numbers = itertools.count()
 confirmed = {}
 
+minutes = int(os.getenv("SOAK_MINUTES", "0"))
+if not 0 <= minutes <= 240:
+    raise ValueError("Invalid duration")
+initial_stock = 100000 + minutes * 6000
 old = wait_cluster(2)
 with pg() as db:
     db.autocommit = True
     for script in sorted(Path("demo").glob("*.sql")):
         db.execute(script.read_text())
-    db.execute("UPDATE sales_operations.stock SET on_hand=100000")
+    db.execute("UPDATE sales_operations.stock SET on_hand=%s", (initial_stock,))
 init()
 run("sync-full")
 wait_apis()
+if minutes:
+    windows = []
+    for minute in range(minutes):
+        sample = phase(60, soak=True)
+        windows.append(sample)
+        if sample["backends"] != ["api1", "api2"]:
+            raise RuntimeError("Missing API in minute " + str(minute + 1))
+    assert wait_cluster(2) == old
+    written = audit()
+    run("sync-inc")
+    run("verify")
+    attempts = sum(w["attempts"] for w in windows)
+    report = {
+        "minutes": minutes,
+        "windows": windows,
+        "attempts": attempts,
+        "confirmed": len(confirmed),
+        "committed": written,
+        "initial_stock": initial_stock,
+        "final_stock": initial_stock - written,
+        "duration_s": round(sum(w["duration_s"] for w in windows), 3),
+    }
+    print("REPORT", json.dumps(report), flush=True)
+    if attempts != len(confirmed) or written != attempts:
+        raise RuntimeError("Soak test had failed or ambiguous sales")
+    raise SystemExit(0)
+
 baseline = phase(10)
 assert baseline["backends"] == ["api1", "api2"]
 api = phase(10, "api1")

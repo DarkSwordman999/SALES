@@ -17,7 +17,18 @@ if __name__ == "__main__":
         compose("up", "--build", "-d")
         report = None
         with subprocess.Popen(
-            [*dc, "exec", "-T", "client", "python", "-u", "-m", "ha.load"],
+            [
+                *dc,
+                "exec",
+                "-T",
+                "-e",
+                "SOAK_MINUTES=" + os.getenv("SOAK_MINUTES", "0"),
+                "client",
+                "python",
+                "-u",
+                "-m",
+                "ha.load",
+            ],
             text=True,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
