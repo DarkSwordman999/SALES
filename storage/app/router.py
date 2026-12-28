@@ -1,0 +1,129 @@
+import json, logging, os, time, uuid, hashlib
+from datetime import datetime, timezone
+from decimal import Decimal
+from functools import lru_cache
+import redis
+from .db import pg, ch
+from .registry import physical_mappings
+from .translators import postgres, clickhouse
+from .ir import Query
+
+log = logging.getLogger("sales.router")
+log.setLevel(logging.INFO)
+cache = redis.Redis.from_url(
+    os.getenv("REDIS_URL", "redis://redis"),
+    socket_connect_timeout=0.3,
+    socket_timeout=0.3,
+)
+ttl = int(os.getenv("TTL", "30"))
+threshold = int(os.getenv("SCAN_ROWS", "10000"))
+
+
+@lru_cache(maxsize=512)
+def local(key):
+    return {}
+
+
+def normalize(k, v, q):
+    if v is None:
+        return None
+    if k == "metric" and q.aggregate == "avg":
+        return round(float(v), 6)
+    if isinstance(v, Decimal):
+        return (
+            format(v, ".4f")
+            if k == "amount" or (k == "metric" and q.field == "amount")
+            else int(v)
+        )
+    if isinstance(v, datetime):
+        return (
+            v.replace(tzinfo=v.tzinfo or timezone.utc)
+            .astimezone(timezone.utc)
+            .isoformat()
+        )
+    return v.isoformat() if hasattr(v, "isoformat") else v
+
+
+def execute(q, engine, p):
+    if engine == "clickhouse":
+        with ch() as c:
+            sql, args = clickhouse(q)
+            rows = c.query(sql, parameters=args).named_results()
+    else:
+        cur = p.execute(*postgres(q))
+        rows = [dict(zip([d.name for d in cur.description], r)) for r in cur]
+    return [{k: normalize(k, v, q) for k, v in row.items()} for row in rows]
+
+
+def query(logical_query):
+    q = Query.model_validate(logical_query)
+    t = time.perf_counter()
+    uid = str(uuid.uuid4())
+    engine = "postgres"
+    reason = "transaction" if q.transaction else "projection"
+    try:
+        with pg() as p:
+            m = physical_mappings[q.table]
+            key = None
+            hit = None
+            if q.aggregate and not q.transaction:
+                reason = "canonical only"
+                if m.ch:
+                    p.execute("SELECT pg_advisory_xact_lock_shared(80317)")
+                    state = p.execute(
+                        "SELECT generation FROM bridge.state WHERE name=%s AND checked>clock_timestamp()-%s*interval '1 second'",
+                        (q.table, m.sla),
+                    ).fetchone()
+                    reason = "unverified or stale replica"
+                    if state:
+                        sql, args = postgres(q)
+                        scan = (
+                            sql.split(" FROM ", 1)[1]
+                            .split(" GROUP BY ")[0]
+                            .split(" ORDER BY ")[0]
+                            .split(" LIMIT ")[0]
+                        )
+                        estimate = p.execute(
+                            "EXPLAIN (FORMAT JSON) SELECT * FROM " + scan, args
+                        ).fetchone()[0][0]["Plan"]["Plan Rows"]
+                        reason = f"estimate={estimate} threshold={threshold}"
+                        if estimate >= threshold:
+                            engine = "clickhouse"
+                        if ttl > 0:
+                            key = (
+                                "sales:"
+                                + str(state[0])
+                                + ":"
+                                + hashlib.sha256(
+                                    q.model_dump_json().encode()
+                                ).hexdigest()
+                            )
+                            try:
+                                hit = cache.get(key)
+                            except redis.RedisError:
+                                item = local(key)
+                                if item.get("expires", 0) > time.monotonic():
+                                    hit = item["data"]
+            if hit is not None:
+                engine, reason = "cache", "aggregate TTL hit"
+                rows = json.loads(hit)
+            else:
+                rows = execute(q, engine, p)
+                if key:
+                    data = json.dumps(rows)
+                    try:
+                        cache.setex(key, ttl, data)
+                    except redis.RedisError:
+                        local(key).update(data=data, expires=time.monotonic() + ttl)
+            return dict(query_id=uid, engine=engine, reason=reason, rows=rows)
+    finally:
+        log.info(
+            json.dumps(
+                dict(
+                    query_id=uid,
+                    engine=engine,
+                    reason=reason,
+                    latency_ms=(time.perf_counter() - t) * 1000,
+                )
+            )
+        )
