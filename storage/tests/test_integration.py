@@ -124,3 +124,42 @@ def test_api_write():
         client.post("/query", json=dict(table="sale", select=["unknown"])).status_code
         == 422
     )
+
+
+@pytest.mark.skipif(not os.getenv("TEST_PG"), reason="demo only")
+def test_local_cache(monkeypatch):
+    from unittest.mock import Mock
+    from redis import ConnectionError
+
+    monkeypatch.setattr(
+        router,
+        "cache",
+        Mock(
+            get=Mock(side_effect=ConnectionError),
+            setex=Mock(side_effect=ConnectionError),
+        ),
+    )
+    monkeypatch.setattr(router, "threshold", 10**12)
+    if os.getenv("TEST_CH"):
+        run("sync-inc")
+    with pg() as p:
+        p.execute(
+            "UPDATE bridge.state SET generation=gen_random_uuid(),checked=now() WHERE name='sale'"
+        )
+        existing = p.execute("SELECT 1 FROM bridge.state WHERE name='sale'").fetchone()
+        if not existing:
+            p.execute(
+                "INSERT INTO bridge.state VALUES('sale',0,now(),gen_random_uuid())"
+            )
+    try:
+        q = dict(table="sale", aggregate="count")
+        assert router.query(q)["engine"] == "postgres"
+        assert router.query(q)["engine"] == "cache"
+    finally:
+        with pg() as p:
+            if not existing:
+                p.execute("DELETE FROM bridge.state WHERE name='sale'")
+            else:
+                p.execute(
+                    "UPDATE bridge.state SET generation=gen_random_uuid() WHERE name='sale'"
+                )
