@@ -1,0 +1,17 @@
+[Unit]
+Description=Fetch encrypted SALES PostgreSQL WAL from the primary site
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=sales-dr
+WorkingDirectory=/opt/SALES
+ExecStart=/bin/bash storage/geo/receive.sh --ssh sales-archive
+UMask=0077
+TimeoutStartSec=10min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/SALES/storage/deploy/.runtime

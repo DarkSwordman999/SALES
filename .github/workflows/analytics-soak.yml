@@ -1,0 +1,38 @@
+name: SALES analytics soak
+on:
+  push:
+    branches: [validation/sales-geo]
+    paths: [storage/tests/analytics_soak.py]
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Duration in minutes (1-240)
+        default: '15'
+        required: true
+permissions:
+  contents: read
+jobs:
+  analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    defaults:
+      run:
+        working-directory: storage
+    env:
+      SOAK_MINUTES: ${{ inputs.minutes || '15' }}
+      INTERVAL: 0
+      SCAN_ROWS: 0
+      TTL: 0
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker compose up --build --wait -d
+      - run: docker compose exec -T -e SOAK_MINUTES="$SOAK_MINUTES" -e BENCH_DEMO=1 app python -m tests.analytics_soak
+      - uses: actions/upload-artifact@v6
+        with:
+          name: analytics-soak
+          path: storage/docs/analytics-soak.json
+          if-no-files-found: error
+      - if: always()
+        run: docker compose down -v

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the remote SALES archive every 15 seconds
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=sales-wal-pull.service
+
+[Install]
+WantedBy=timers.target

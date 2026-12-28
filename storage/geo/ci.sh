@@ -33,8 +33,7 @@ SQL
         ;;
     seed)
         [[ $(kernel) != "$(cat "$transport/kernel")" ]]
-        mkdir .runtime/geo-in
-        cp "$transport/base.tar.gz.age" .runtime/geo-in/
+        bash ../geo/receive.sh --local "$transport"
         b seed
         [[ $(b sql -c 'SELECT count(*) FROM sales_operations.sale') == 1 ]]
         if b sql -c "SELECT sales_operations.record_sale(1,1,'b','premature',1)" 2>.runtime/error; then
@@ -67,10 +66,8 @@ SQL
     recover)
         read -r id lsn < "$transport/wal/position"
         if b check "$id" "$lsn"; then echo 'Missing WAL accepted' >&2; exit 1; fi
-        for file in "$transport"/wal/*.age; do
-            install -m 444 "$file" .runtime/geo-in/.next
-            mv .runtime/geo-in/.next ".runtime/geo-in/${file##*/}"
-        done
+        bash ../geo/receive.sh --local "$transport/wal"
+        bash ../geo/receive.sh --local "$transport/wal"
         for _ in {1..60}; do
             if b check "$id" "$lsn"; then break; fi
             sleep 2
