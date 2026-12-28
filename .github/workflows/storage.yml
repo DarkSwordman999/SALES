@@ -1,8 +1,12 @@
-name: SALES
+name: SALES storage
 on: [push, pull_request, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: storage
     env:
       INTERVAL: 0
       SCAN_ROWS: 0
@@ -13,12 +17,12 @@ jobs:
       - run: docker compose exec -T app python -m pytest -q
       - run: docker compose exec -T -e TEST_PG=1 -e TEST_CH=1 app python -m pytest tests/test_integration.py -q
       - run: docker compose exec -T app python -m app verify
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name != 'pull_request'
         run: docker compose exec -T -e BENCH_DEMO=1 app python -m app benchmark
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: benchmarks
-          path: docs/benchmarks.md
+          path: storage/docs/benchmarks.md
       - if: failure()
         run: docker compose logs
