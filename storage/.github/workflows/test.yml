@@ -1,0 +1,24 @@
+name: SALES
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      INTERVAL: 0
+      SCAN_ROWS: 0
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d --wait
+      - run: curl --retry 30 --retry-connrefused --retry-delay 2 -fsS localhost:8000/health
+      - run: docker compose exec -T app python -m pytest -q
+      - run: docker compose exec -T -e TEST_PG=1 -e TEST_CH=1 app python -m pytest tests/test_integration.py -q
+      - run: docker compose exec -T app python -m app verify
+      - if: github.event_name == 'workflow_dispatch'
+        run: docker compose exec -T -e BENCH_DEMO=1 app python -m app benchmark
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: docs/benchmarks.md
+      - if: failure()
+        run: docker compose logs
