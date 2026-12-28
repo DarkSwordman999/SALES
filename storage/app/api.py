@@ -1,3 +1,11 @@
+import secrets
+from fastapi import Header, Response
+from fastapi.responses import JSONResponse
+from psycopg import OperationalError
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from .metrics import age, pending
+from clickhouse_connect.driver.exceptions import ClickHouseError
+from urllib3.exceptions import HTTPError
 from contextlib import asynccontextmanager
 from typing import Literal
 import os, logging
@@ -27,8 +35,41 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 
 
+def authorize(header):
+    token = os.getenv("SALES_TOKEN")
+    if token and not secrets.compare_digest(
+        (header or "").encode(), ("Bearer " + token).encode()
+    ):
+        raise HTTPException(401, "Bearer token required")
+
+
+async def unavailable(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "Storage unavailable"})
+
+
+for error in (OperationalError, ClickHouseError, HTTPError):
+    app.add_exception_handler(error, unavailable)
+
+
+@app.get("/metrics")
+def metrics():
+    with pg() as p:
+        pending.set(p.execute("SELECT count(*) FROM bridge.pending").fetchone()[0])
+        for entity in ("sale", "stock"):
+            stamp = p.execute(
+                "SELECT extract(epoch from (now()-checked)) FROM bridge.state WHERE name=%s",
+                (entity,),
+            ).fetchone()
+            age.labels(entity).set(
+                float(stamp[0]) if stamp and stamp[0] is not None else -1
+            )
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.post("/query")
-def dispatch(q: Query | Sale | Refund):
+def dispatch(q: Query | Sale | Refund, authorization: str | None = Header(None)):
+    if isinstance(q, (Sale, Refund)):
+        authorize(authorization)
     try:
         return query(q)
     except (IntegrityError, errors.RaiseException) as e:
@@ -36,7 +77,11 @@ def dispatch(q: Query | Sale | Refund):
 
 
 @app.post("/sync")
-def sync(mode: Literal["sync-full", "sync-inc", "verify"] = "sync-inc"):
+def sync(
+    mode: Literal["sync-full", "sync-inc", "verify"] = "sync-inc",
+    authorization: str | None = Header(None),
+):
+    authorize(authorization)
     return run(mode)
 
 

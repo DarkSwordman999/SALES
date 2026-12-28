@@ -1,3 +1,6 @@
+from .metrics import latency, fallback
+from clickhouse_connect.driver.exceptions import ClickHouseError
+from urllib3.exceptions import HTTPError
 import json, logging, os, time, uuid, hashlib
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -62,6 +65,7 @@ def query(logical_query):
         ).model_validate(logical_query)
     write = isinstance(logical_query, (Sale, Refund))
     q = logical_query if write else Query.model_validate(logical_query)
+    outcome = "error"
     t = time.perf_counter()
     uid = str(uuid.uuid4())
     engine = "postgres"
@@ -92,6 +96,7 @@ def query(logical_query):
                             "SELECT bridge.refund(%s)", (q.sale_id,)
                         ).fetchone()[0]
                     }
+                outcome = "ok"
                 return dict(query_id=uid, engine=engine, reason=reason, rows=[row])
             m = physical_mappings[q.table]
             key = None
@@ -131,6 +136,7 @@ def query(logical_query):
                             try:
                                 hit = cache.get(key)
                             except redis.RedisError:
+                                fallback.labels("redis").inc()
                                 item = local(key)
                                 if item.get("expires", 0) > time.monotonic():
                                     hit = item["data"]
@@ -138,15 +144,24 @@ def query(logical_query):
                 engine, reason = "cache", "aggregate TTL hit"
                 rows = json.loads(hit)
             else:
-                rows = execute(q, engine, p)
+                try:
+                    rows = execute(q, engine, p)
+                except (ClickHouseError, HTTPError, OSError):
+                    if engine != "clickhouse":
+                        raise
+                    fallback.labels("clickhouse").inc()
+                    engine, reason, key = "postgres", "ClickHouse unavailable", None
+                    rows = execute(q, engine, p)
                 if key:
                     data = json.dumps(rows)
                     try:
                         cache.setex(key, ttl, data)
                     except redis.RedisError:
                         local(key).update(data=data, expires=time.monotonic() + ttl)
+            outcome = "ok"
             return dict(query_id=uid, engine=engine, reason=reason, rows=rows)
     finally:
+        latency.labels(engine, outcome).observe(time.perf_counter() - t)
         log.info(
             json.dumps(
                 dict(

@@ -6,7 +6,7 @@ from .registry import physical_mappings
 
 
 class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_max_length=256)
 
 
 class Filter(Strict):
@@ -18,11 +18,11 @@ class Filter(Strict):
 class Query(Strict):
     table: Literal["sale", "stock", "store", "product"]
     select: list[str] = []
-    filters: list[Filter] = []
+    filters: list[Filter] = Field(default_factory=list, max_length=32)
     aggregate: Literal["sum", "count", "min", "max", "avg"] | None = None
     field: str = "*"
     group_by: list[str] = []
-    order_by: list[str] = []
+    order_by: list[str] = Field(default_factory=list, max_length=16)
     limit: int = Field(default=1000, ge=1, le=10000)
     transaction: bool = False
 

@@ -65,7 +65,7 @@ def benchmark():
                         assert response["engine"] == "cache"
                         return response["rows"]
                     if engine == "clickhouse":
-                        return execute(q,engine,None)
+                        return execute(q, engine, None)
                     with pg() as conn:
                         return execute(q, engine, conn)
 

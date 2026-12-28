@@ -87,3 +87,31 @@ BEGIN
  WHERE store_id=r.store_id AND product_id=r.product_id;
  RETURN true;
 END $$;
+
+-- Install once on upgrades: existing replicas must take a baseline snapshot.
+DO $$
+BEGIN
+ IF to_regclass('bridge.pending') IS NULL THEN
+  CREATE TABLE bridge.pending(revision bigint PRIMARY KEY);
+  UPDATE bridge.state SET checked=NULL;
+ END IF;
+END $$;
+CREATE OR REPLACE FUNCTION bridge.enqueue() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_TABLE_SCHEMA='bridge' THEN
+  INSERT INTO bridge.pending VALUES(NEW._version);
+ ELSE
+  INSERT INTO bridge.pending VALUES(NEW.revision);
+ END IF;
+ RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER enqueue AFTER INSERT OR UPDATE ON sales_operations.sale
+ FOR EACH ROW EXECUTE FUNCTION bridge.enqueue();
+CREATE OR REPLACE TRIGGER enqueue AFTER INSERT OR UPDATE ON sales_operations.stock
+ FOR EACH ROW EXECUTE FUNCTION bridge.enqueue();
+CREATE OR REPLACE TRIGGER enqueue AFTER INSERT ON bridge.deleted_sale
+ FOR EACH ROW EXECUTE FUNCTION bridge.enqueue();
+CREATE OR REPLACE TRIGGER enqueue AFTER INSERT ON bridge.deleted_stock
+ FOR EACH ROW EXECUTE FUNCTION bridge.enqueue();
+CREATE INDEX IF NOT EXISTS sale_revision_idx ON sales_operations.sale(revision);
+CREATE INDEX IF NOT EXISTS stock_revision_idx ON sales_operations.stock(revision);

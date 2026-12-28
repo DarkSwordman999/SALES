@@ -8,6 +8,7 @@ from .registry import facts
 
 def pg():
     return psycopg.connect(
+        connect_timeout=4,
         host=os.getenv("PGHOST", "postgres"),
         port=os.getenv("PGPORT", "5432"),
         dbname=os.getenv("PGDATABASE", "sales"),
@@ -22,6 +23,8 @@ def ch():
         host=os.getenv("CH_HOST", "clickhouse"),
         username=os.getenv("CH_USER", "sales"),
         password=os.getenv("CH_PASSWORD", "demo"),
+        connect_timeout=3,
+        send_receive_timeout=90,
         autogenerate_session_id=False,
     )
 

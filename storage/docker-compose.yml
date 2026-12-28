@@ -28,6 +28,7 @@ services:
       retries: 25
     ports: ["127.0.0.1:8000:8000"]
     environment:
+      SALES_TOKEN: ${SALES_TOKEN:-}
       SCAN_ROWS: ${SCAN_ROWS:-10000}
       TTL: ${TTL:-30}
       INTERVAL: ${INTERVAL:-60}
@@ -36,6 +37,22 @@ services:
       postgres: {condition: service_healthy}
       clickhouse: {condition: service_healthy}
       redis: {condition: service_started}
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitor]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./monitor/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+  grafana:
+    image: grafana/grafana:12.3.1
+    profiles: [monitor]
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-local-demo}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitor/datasource.yml:/etc/grafana/provisioning/datasources/sales.yml:ro
+      - ./monitor/provider.yml:/etc/grafana/provisioning/dashboards/sales.yml:ro
+      - ./monitor/sales.json:/etc/grafana/sales/sales.json:ro
 volumes:
   pg:
   ch:

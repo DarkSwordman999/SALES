@@ -12,11 +12,12 @@ jobs:
       SCAN_ROWS: 0
     steps:
       - uses: actions/checkout@v6
-      - run: docker compose up --build -d --wait
+      - run: docker compose --profile monitor up --build -d --wait
       - run: curl --retry 30 --retry-connrefused --retry-delay 2 -fsS localhost:8000/health
       - run: docker compose exec -T app python -m pytest -q
-      - run: docker compose exec -T -e TEST_PG=1 -e TEST_CH=1 app python -m pytest tests/test_integration.py -q
+      - run: docker compose exec -T -e TEST_PG=1 -e TEST_CH=1 app python -m pytest tests/test_integration.py tests/test_resilience.py -q
       - run: docker compose exec -T app python -m app verify
+      - run: bash tests/outages.sh
       - if: github.event_name != 'pull_request'
         run: docker compose exec -T -e BENCH_DEMO=1 app python -m app benchmark
       - if: github.event_name != 'pull_request'

@@ -9,8 +9,8 @@ def checks(m):
     )
 
 
-def verify(p, c, m):
-    src = p.execute(f"SELECT {checks(m)} FROM {m.pg}").fetchone()
+def verify(p, c, m, expected=None):
+    src = expected or p.execute(f"SELECT {checks(m)} FROM {m.pg}").fetchone()
     dst = c.query(f"SELECT {checks(m)} FROM {m.ch} FINAL WHERE _is_deleted=0").first_row
     if src != dst:
         raise ValueError(f"{m.ch}: PostgreSQL {src}, ClickHouse {dst}")
@@ -36,67 +36,92 @@ def load(c, m, source, mark):
     )
 
 
+def stage(mode):
+    # The outbox and the batch are read from exactly the same MVCC snapshot.
+    with pg() as p:
+        p.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        stamp = p.execute("SELECT transaction_timestamp()").fetchone()[0]
+        ready = dict(
+            p.execute("SELECT name,mark FROM bridge.state WHERE checked IS NOT NULL")
+        )
+        full = mode == "sync-full" or not facts.keys() <= ready.keys()
+        batch = {}
+        for name, m in facts.items():
+            totals = p.execute(f"SELECT {checks(m)} FROM {m.pg}").fetchone()
+            rows = 0
+            mark = ready.get(name, 0)
+            if mode != "verify":
+                source = (
+                    m.pg
+                    if full
+                    else f"bridge.delta_{name} d JOIN bridge.pending q ON d._version=q.revision"
+                )
+                p.execute(f"DROP TABLE IF EXISTS bridge.batch_{name}")
+                p.execute(
+                    f"CREATE UNLOGGED TABLE bridge.batch_{name} AS SELECT * FROM {source}"
+                )
+                rows, high = p.execute(
+                    f"SELECT count(*),max(_version) FROM bridge.batch_{name}"
+                ).fetchone()
+                mark = max(mark, high or 0)
+            batch[name] = (totals, rows, mark)
+        if mode != "verify":
+            # A crash after commit leaves both replicas invalid. Next run rebuilds.
+            p.execute("UPDATE bridge.state SET checked=NULL")
+            p.execute("DELETE FROM bridge.pending")
+            for name in facts:
+                p.execute(f"DELETE FROM bridge.deleted_{name}")
+        return stamp, full, batch
+
+
 def run(mode="sync-inc"):
     import logging
 
+    if mode not in ("sync-inc", "sync-full", "verify"):
+        raise ValueError("Invalid mode")
     results = {}
-    with pg() as p, ch() as c:
-        p.execute("SELECT pg_advisory_xact_lock(80317)")
-        p.execute(
-            'LOCK TABLE sales_operations.stock,sales_operations.sale,public."МАГАЗИН",public."ТОВАР" IN SHARE MODE'
-        )
-        with pg() as reset:
-            if mode != "verify":
-                reset.execute("UPDATE bridge.state SET checked=NULL")
-        for name, m in facts.items():
-            with pg() as log:
-                rid = log.execute(
-                    "INSERT INTO bridge.sync_runs(table_name,status) VALUES(%s,'running') RETURNING id",
-                    (name,),
-                ).fetchone()[0]
-            rows = 0
-            status = "failed"
-            detail = mode
-            try:
-                state = p.execute(
-                    "SELECT mark FROM bridge.state WHERE name=%s", (name,)
-                ).fetchone()
+    with pg() as p:
+        p.autocommit = True
+        p.execute("SELECT pg_advisory_lock(80317)")
+        ids = {
+            name: p.execute(
+                "INSERT INTO bridge.sync_runs(table_name,status) VALUES(%s,'running') RETURNING id",
+                (name,),
+            ).fetchone()[0]
+            for name in facts
+        }
+        status = "failed"
+        detail = mode
+        try:
+            with ch() as c:
+                stamp, full, batch = stage(mode)
+                for name, m in facts.items():
+                    expected, rows, mark = batch[name]
+                    if mode != "verify":
+                        if full:
+                            c.command(f"TRUNCATE TABLE {m.ch}")
+                        if rows:
+                            load(c, m, "batch_" + name, 0)
+                    results[name] = dict(rows=rows, totals=verify(p, c, m, expected))
                 if mode != "verify":
-                    full = mode == "sync-full" or not state
-                    mark = 0 if full else state[0]
-                    source = name if full else "delta_" + name
-                    rows, high = p.execute(
-                        f"SELECT count(*),max(_version) FROM bridge.{source} WHERE _version>%s",
-                        (mark,),
-                    ).fetchone()
-                    if full:
-                        c.command(f"TRUNCATE TABLE {m.ch}")
-                        high = p.execute(
-                            f"SELECT max(_version) FROM bridge.delta_{name}"
-                        ).fetchone()[0]
-                    if rows:
-                        load(c, m, source, mark)
-                    p.execute(
-                        """INSERT INTO bridge.state VALUES(%s,%s,clock_timestamp(),gen_random_uuid())
-                     ON CONFLICT(name) DO UPDATE SET mark=excluded.mark,checked=excluded.checked,generation=excluded.generation""",
-                        (name, high or mark),
-                    )
-                results[name] = dict(rows=rows, totals=verify(p, c, m))
-                status = "ok"
-            except Exception as e:
-                detail = str(e) if isinstance(e, ValueError) else type(e).__name__
-                logging.error("sync %s %s", name, detail)
-                if mode == "verify":
-                    with pg() as reset:
-                        reset.execute(
-                            "UPDATE bridge.state SET checked=NULL WHERE name=%s",
-                            (name,),
-                        )
-                raise
-            finally:
-                with pg() as log:
-                    log.execute(
-                        "UPDATE bridge.sync_runs SET rows=%s,status=%s,detail=%s,finished_at=clock_timestamp() WHERE id=%s",
-                        (rows, status, detail, rid),
-                    )
+                    with p.transaction():
+                        for name, (_, _, mark) in batch.items():
+                            p.execute(
+                                """INSERT INTO bridge.state VALUES(%s,%s,%s,gen_random_uuid())
+                            ON CONFLICT(name) DO UPDATE SET mark=excluded.mark,checked=excluded.checked,generation=excluded.generation""",
+                                (name, mark, stamp),
+                            )
+                            p.execute(f"DROP TABLE bridge.batch_{name}")
+            status = "ok"
+        except Exception as e:
+            detail = str(e) if isinstance(e, ValueError) else type(e).__name__
+            logging.error("sync %s", detail)
+            p.execute("UPDATE bridge.state SET checked=NULL")
+            raise
+        finally:
+            for name, rid in ids.items():
+                p.execute(
+                    "UPDATE bridge.sync_runs SET rows=%s,status=%s,detail=%s,finished_at=clock_timestamp() WHERE id=%s",
+                    (results.get(name, {}).get("rows", 0), status, detail, rid),
+                )
     return results
