@@ -11,8 +11,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from app.db import pg, init
+from app.db import init, pg
 from app.sync import run
+from psycopg import OperationalError
 
 
 def topology(expected):
@@ -23,11 +24,14 @@ def topology(expected):
             "WHERE state='streaming'"
         ).fetchall()
         address = db.execute("SELECT host(inet_server_addr())").fetchone()[0]
-        primary = next(
-            n for n in ("pg1", "pg2", "pg3") if socket.gethostbyname(n) == address
-        )
         if len(rows) == expected and any(s == "sync" for _, s in rows):
-            return primary
+            for node in ("pg1", "pg2", "pg3"):
+                try:
+                    if socket.gethostbyname(node) == address:
+                        return node
+                except socket.gaierror:
+                    # Docker DNS drops the stopped primary during the drill.
+                    continue
 
 
 def wait_cluster(expected):
@@ -37,10 +41,28 @@ def wait_cluster(expected):
             name = topology(expected)
             if name in {"pg1", "pg2", "pg3"}:
                 return name
-        except Exception as exc:
+        except (OperationalError, OSError) as exc:
             print("Waiting for primary:", type(exc).__name__, flush=True)
         time.sleep(2)
     raise RuntimeError("Missing primary or streaming synchronous standby")
+
+
+def wait_apis():
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        backends = set()
+        try:
+            for _ in range(4):
+                with urllib.request.urlopen(
+                    "http://postgres:8080/ready", timeout=3
+                ) as r:
+                    backends.add(r.headers["X-Backend"])
+            if backends == {"api1", "api2"}:
+                return
+        except OSError:
+            pass
+        time.sleep(1)
+    raise RuntimeError("Both API backends must serve traffic through HAProxy")
 
 
 def signal(action, name):
@@ -50,14 +72,14 @@ def signal(action, name):
 
 
 def sell(i):
-    payload = dict(
-        operation="sell",
-        store_id=1,
-        product_id=1,
-        terminal_id="failover",
-        receipt_no=str(i),
-        quantity=1,
-    )
+    payload = {
+        "operation": "sell",
+        "store_id": 1,
+        "product_id": 1,
+        "terminal_id": "failover",
+        "receipt_no": str(i),
+        "quantity": 1,
+    }
     start = time.monotonic()
     try:
         req = urllib.request.Request(
@@ -101,14 +123,14 @@ def phase(seconds, fault=None):
     ok = [r for r in records if r[3] == "ok"]
     assert ok
     latencies = sorted(r[5] for r in ok)
-    stats = dict(
-        attempts=len(records),
-        confirmed=len(ok),
-        errors=dict(collections.Counter(r[3] for r in records if r[3] != "ok")),
-        confirmed_per_s=round(len(ok) / duration, 2),
-        p95_ms=round(latencies[math.ceil(0.95 * len(ok)) - 1], 2),
-        backends=sorted({r[2] for r in ok}),
-    )
+    stats = {
+        "attempts": len(records),
+        "confirmed": len(ok),
+        "errors": dict(collections.Counter(r[3] for r in records if r[3] != "ok")),
+        "confirmed_per_s": round(len(ok) / duration, 2),
+        "p95_ms": round(latencies[math.ceil(0.95 * len(ok)) - 1], 2),
+        "backends": sorted({r[2] for r in ok}),
+    }
     if fault:
         before = max(r[4] for r in ok if r[4] < cut)
         after = min(r[4] for r in ok if r[4] - r[5] / 1000 >= resumed)
@@ -147,7 +169,7 @@ with pg() as db:
     db.execute("UPDATE sales_operations.stock SET on_hand=100000")
 init()
 run("sync-full")
-time.sleep(3)
+wait_apis()
 baseline = phase(10)
 assert baseline["backends"] == ["api1", "api2"]
 api = phase(10, "api1")
@@ -160,7 +182,7 @@ run("verify")
 signal("start", old)
 assert wait_cluster(2) == new
 signal("start", "api1")
-time.sleep(6)
+wait_apis()
 rejoined = phase(10)
 assert rejoined["backends"] == ["api1", "api2"]
 total = audit()
@@ -169,19 +191,19 @@ run("verify")
 print(
     "REPORT",
     json.dumps(
-        dict(
-            primary_before=old,
-            primary_after=new,
-            baseline=baseline,
-            api_loss=api,
-            primary_loss=db_test,
-            recovered=rejoined,
-            acknowledged=len(confirmed),
-            committed=total,
-            uncertain_commits=total - len(confirmed),
-            missing=0,
-            stock=100000 - total,
-        )
+        {
+            "primary_before": old,
+            "primary_after": new,
+            "baseline": baseline,
+            "api_loss": api,
+            "primary_loss": db_test,
+            "recovered": rejoined,
+            "acknowledged": len(confirmed),
+            "committed": total,
+            "uncertain_commits": total - len(confirmed),
+            "missing": 0,
+            "stock": 100000 - total,
+        }
     ),
     flush=True,
 )
