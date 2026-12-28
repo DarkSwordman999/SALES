@@ -19,7 +19,11 @@ replay() {
     local dir="$transport/$1" id lsn
     read -r id lsn < "$dir/position"
     if b check "$id" "$lsn"; then echo 'Missing WAL accepted' >&2; exit 1; fi
-    bash ../geo/receive.sh --local "$dir"
+    if [[ $1 == live ]]; then
+        bash ../geo/ci-ssh.sh
+    else
+        bash ../geo/receive.sh --local "$dir"
+    fi
     bash ../geo/receive.sh --local "$dir"
     for _ in {1..60}; do
         if b check "$id" "$lsn"; then break; fi
