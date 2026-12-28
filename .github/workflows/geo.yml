@@ -39,6 +39,20 @@ jobs:
         with:
           name: standby-${{ github.run_attempt }}
           path: ${{ runner.temp }}/transfer
+      - run: bash storage/geo/ci.sh live
+      - uses: actions/upload-artifact@v6
+        with:
+          name: live-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/live/
+          retention-days: 1
+          if-no-files-found: error
+      - run: bash storage/geo/wait.sh following
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: following-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer
       - run: bash storage/geo/ci.sh ship
       - uses: actions/upload-artifact@v6
         with:
@@ -77,6 +91,20 @@ jobs:
         with:
           name: standby-${{ github.run_attempt }}
           path: ${{ runner.temp }}/transfer/ready
+          retention-days: 1
+          if-no-files-found: error
+      - run: bash storage/geo/wait.sh live
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: live-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/live
+      - run: bash storage/geo/ci.sh follow
+      - uses: actions/upload-artifact@v6
+        with:
+          name: following-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/following
           retention-days: 1
           if-no-files-found: error
       - run: bash storage/geo/wait.sh wal

@@ -8,6 +8,28 @@ b() { bash ../geo/site.sh standby "$@"; }
 kernel() { sha256sum /proc/sys/kernel/random/boot_id | cut -d' ' -f1; }
 transport="$RUNNER_TEMP/transfer"
 mkdir -p "$transport"
+pack() {
+    local dir="$transport/$1"
+    mkdir "$dir"
+    a checkpoint > "$dir/position"
+    a sql -c "COPY (SELECT * FROM sales_operations.sale ORDER BY sale_id) TO STDOUT" | sha256sum > "$dir/receipts"
+    cp .runtime/geo-out/????????????????????????.age "$dir/"
+}
+replay() {
+    local dir="$transport/$1" id lsn
+    read -r id lsn < "$dir/position"
+    if b check "$id" "$lsn"; then echo 'Missing WAL accepted' >&2; exit 1; fi
+    bash ../geo/receive.sh --local "$dir"
+    bash ../geo/receive.sh --local "$dir"
+    for _ in {1..60}; do
+        if b check "$id" "$lsn"; then break; fi
+        sleep 2
+    done
+    b check "$id" "$lsn"
+    if b check 0 "$lsn"; then echo 'Wrong primary ID accepted' >&2; exit 1; fi
+    if b promote "$id" "$lsn"; then echo 'Unfenced promotion accepted' >&2; exit 1; fi
+    b sql -c "COPY (SELECT * FROM sales_operations.sale ORDER BY sale_id) TO STDOUT" | sha256sum -c "$dir/receipts"
+}
 case "$1" in
     key)
         bash init.sh --ci
@@ -35,6 +57,8 @@ SQL
         [[ $(kernel) != "$(cat "$transport/kernel")" ]]
         bash ../geo/receive.sh --local "$transport"
         b seed
+        b compose build migrate
+        b compose up -d --wait clickhouse redis
         [[ $(b sql -c 'SELECT count(*) FROM sales_operations.sale') == 1 ]]
         if b sql -c "SELECT sales_operations.record_sale(1,1,'b','premature',1)" 2>.runtime/error; then
             echo 'Standby accepted a write' >&2
@@ -43,7 +67,7 @@ SQL
         grep -q 'read-only' .runtime/error
         echo 'read-only' > "$transport/ready"
         ;;
-    ship)
+    live)
         # Transactions generated only after B can read the original receipt.
         a sql <<'SQL'
 DO $$
@@ -52,36 +76,32 @@ BEGIN
         PERFORM sales_operations.record_sale(1,1,'origin',i::text,1);
     END LOOP;
 END $$;
-SELECT bridge.refund(sale_id) FROM sales_operations.sale WHERE receipt_no='before';
 SQL
-        mkdir "$transport/wal"
-        a checkpoint > "$transport/wal/position"
-        a sql -c "COPY (SELECT * FROM sales_operations.sale ORDER BY sale_id) TO STDOUT" | sha256sum > "$transport/wal/receipts"
+        pack live
+        ;;
+    follow)
+        replay live
+        [[ $(b sql -c 'SELECT count(*) FROM sales_operations.sale') == 5001 ]]
+        [[ $(b sql -c 'SELECT on_hand FROM sales_operations.stock') == 4999 ]]
+        echo 'caught up' > "$transport/following"
+        ;;
+    ship)
+        # A is still writable after B acknowledges the first WAL shipment.
+        [[ $(a sql -c "SELECT bridge.refund(sale_id) FROM sales_operations.sale WHERE receipt_no='before'") == t ]]
+        pack wal
+        date +%s > "$transport/wal/stopped"
         a compose stop postgres
         test -z "$(a compose ps -q --status running postgres)"
-        # Only the closed segments, never the unencrypted volume or private identity.
-        cp .runtime/geo-out/????????????????????????.age "$transport/wal/"
-        date +%s > "$transport/wal/stopped"
         ;;
     recover)
         read -r id lsn < "$transport/wal/position"
-        if b check "$id" "$lsn"; then echo 'Missing WAL accepted' >&2; exit 1; fi
-        bash ../geo/receive.sh --local "$transport/wal"
-        bash ../geo/receive.sh --local "$transport/wal"
-        for _ in {1..60}; do
-            if b check "$id" "$lsn"; then break; fi
-            sleep 2
-        done
-        b check "$id" "$lsn"
-        if b promote "$id" "$lsn"; then echo 'Unfenced promotion accepted' >&2; exit 1; fi
-        b sql -c "COPY (SELECT * FROM sales_operations.sale ORDER BY sale_id) TO STDOUT" | sha256sum -c "$transport/wal/receipts"
+        replay wal
         [[ $(b sql -c 'SELECT on_hand FROM sales_operations.stock') == 5000 ]]
         [[ $(b sql -c 'SELECT count(*) FROM sales_operations.sale WHERE is_return') == 1 ]]
         b promote "$id" "$lsn" "--fenced=$id@$lsn"
         b compose restart postgres
         b compose up -d --wait postgres
         [[ $(b sql -c 'SELECT pg_is_in_recovery()') == f ]]
-        b compose build migrate
         b compose up -d --wait --wait-timeout 200 edge worker
         sale='{"operation":"sell","store_id":1,"product_id":1,"terminal_id":"reserve","receipt_no":"B1","quantity":1}'
         curl --fail --silent --show-error --cacert .runtime/tls_cert -H "Authorization: Bearer $(cat .runtime/write_token)" \
@@ -90,7 +110,7 @@ SQL
         elapsed=$(($(date +%s) - $(cat "$transport/wal/stopped")))
         b compose exec -T worker python -m app sync-full
         b compose exec -T worker python -m app verify
-        printf '{"different_kernels":true,"base_rows":1,"wal_sales":5000,"refunds":1,"matched_rows":5001,"stock_after_new_sale":4999,"stop_to_checked_sale_s":%s}\n' "$elapsed" | tee "$transport/result.json"
+        printf '{"different_kernels":true,"online_replay":true,"base_rows":1,"wal_sales":5000,"refunds":1,"matched_rows":5001,"stock_after_new_sale":4999,"stop_to_checked_sale_s":%s}\n' "$elapsed" | tee "$transport/result.json"
         ;;
     *) exit 2 ;;
 esac
