@@ -5,7 +5,7 @@ umask 077
 mkdir -p .runtime
 chmod 700 .runtime
 cd .runtime
-for name in pg_root pg_api pg_sync ch_root ch_api ch_sync redis_password read_token write_token monitor_token; do
+for name in grafana_password pg_root pg_api pg_sync ch_root ch_api ch_sync redis_password read_token write_token monitor_token; do
   if [[ ! -e "$name" ]]; then openssl rand -hex 32 > "$name"; fi
   test -s "$name"
   chmod 444 "$name"

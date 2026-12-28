@@ -47,3 +47,29 @@ with pg() as p:
 PY
 dc run --no-deps --rm migrate
 dc exec -T worker python -m app verify
+post "$writekey" '{"operation":"refund","sale_id":1}' 200
+grep -q '"refunded":true' .runtime/response
+post "$writekey" '{"operation":"refund","sale_id":1}' 200
+grep -q '"refunded":false' .runtime/response
+dc exec -T worker python -m app sync-inc
+dc exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+dc exec -T api python - <<'PY'
+import json,time,urllib.request
+for _ in range(30):
+    data=json.load(urllib.request.urlopen('http://prometheus:9090/api/v1/query?query=up',timeout=5))
+    if any(v['metric'].get('job')=='sales' and v['value'][1]=='1' for v in data['data']['result']):break
+    time.sleep(2)
+else: raise RuntimeError("Prometheus cannot scrape SALES")
+PY
+curl -fsS -u "admin:$(cat .runtime/grafana_password)" http://127.0.0.1:3001/api/dashboards/uid/sales > /dev/null
+export BACKUP_DIR="$PWD/.runtime/backups" AGE_IDENTITY="$PWD/.runtime/test.agekey"
+age-keygen -o "$AGE_IDENTITY"
+AGE_RECIPIENT=$(age-keygen -y "$AGE_IDENTITY")
+export AGE_RECIPIENT
+dump=$(bash backup.sh)
+result=$(bash restore-check.sh "$dump")
+echo "$result"
+grep -Fxq '1|12.3400' <<<"$result"
+grep -Fxq '1|3' <<<"$result"
+printf 'damaged' >> "$dump"
+if bash restore-check.sh "$dump"; then echo 'Damaged backup accepted'; exit 1; fi

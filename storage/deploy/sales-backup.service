@@ -1,0 +1,15 @@
+[Unit]
+Description=Encrypted SALES PostgreSQL backup
+Requires=docker.service
+After=docker.service
+RequiresMountsFor=/mnt/sales-backups
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/SALES/storage/deploy
+EnvironmentFile=/etc/sales/backup.env
+ExecStart=/bin/bash /opt/SALES/storage/deploy/backup.sh
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=2h

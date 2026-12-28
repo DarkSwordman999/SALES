@@ -1,0 +1,18 @@
+groups:
+  - name: sales
+    rules:
+      - alert: SalesMetricsUnavailable
+        expr: up{job="sales"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "SALES API or PostgreSQL unavailable"}
+      - alert: SalesSnapshotStale
+        expr: sales_snapshot_age_seconds > 120 or sales_snapshot_age_seconds < 0
+        for: 3m
+        labels: {severity: warning}
+        annotations: {summary: "Unverified or stale replica, check worker and bridge.sync_runs"}
+      - alert: SalesAPIErrorRate
+        expr: sum(rate(sales_request_seconds_count{outcome="error"}[5m])) / clamp_min(sum(rate(sales_request_seconds_count[5m])), 0.001) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "More than 5 percent of routed requests failed"}

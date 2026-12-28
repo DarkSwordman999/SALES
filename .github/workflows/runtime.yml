@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y age
       - run: bash test.sh
       - if: failure()
         run: docker compose logs --tail 60 | sed -E 's/[[:xdigit:]]{64}/[redacted]/g'
