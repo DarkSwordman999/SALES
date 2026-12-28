@@ -4,6 +4,8 @@
 
 [← к общему описанию проекта](../README.md)
 
+[Как связаны миграция и аналитика](../docs/data-paths.md) — границы схем public и sales_operations, роли SQL Server и ClickHouse.
+
 ## Файлы
 
 | Файл / папка | Назначение |
