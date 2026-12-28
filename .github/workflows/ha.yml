@@ -10,6 +10,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Validate committed soak evidence
+        run: python3 -m unittest discover -s storage/ha -p test_soak_report.py
       - run: python3 storage/ha/test.py
       - name: Summarize checkout availability
         run: python3 storage/ha/report.py storage/ha/results.json >> "$GITHUB_STEP_SUMMARY"

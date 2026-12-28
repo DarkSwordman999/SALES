@@ -1,0 +1,371 @@
+{
+  "minutes": 30,
+  "windows": [
+    {
+      "duration_s": 60.05,
+      "attempts": 4605,
+      "confirmed": 4605,
+      "errors": {},
+      "confirmed_per_s": 76.69,
+      "p95_ms": 15.27,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.032,
+      "attempts": 4591,
+      "confirmed": 4591,
+      "errors": {},
+      "confirmed_per_s": 76.48,
+      "p95_ms": 15.39,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.04,
+      "attempts": 4504,
+      "confirmed": 4504,
+      "errors": {},
+      "confirmed_per_s": 75.02,
+      "p95_ms": 16.18,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.04,
+      "attempts": 4720,
+      "confirmed": 4720,
+      "errors": {},
+      "confirmed_per_s": 78.61,
+      "p95_ms": 14.22,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.046,
+      "attempts": 4918,
+      "confirmed": 4918,
+      "errors": {},
+      "confirmed_per_s": 81.9,
+      "p95_ms": 10.69,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.046,
+      "attempts": 4870,
+      "confirmed": 4870,
+      "errors": {},
+      "confirmed_per_s": 81.1,
+      "p95_ms": 11.78,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.047,
+      "attempts": 4912,
+      "confirmed": 4912,
+      "errors": {},
+      "confirmed_per_s": 81.8,
+      "p95_ms": 10.59,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.023,
+      "attempts": 4884,
+      "confirmed": 4884,
+      "errors": {},
+      "confirmed_per_s": 81.37,
+      "p95_ms": 11.1,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.015,
+      "attempts": 4807,
+      "confirmed": 4807,
+      "errors": {},
+      "confirmed_per_s": 80.1,
+      "p95_ms": 12.61,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.049,
+      "attempts": 4730,
+      "confirmed": 4730,
+      "errors": {},
+      "confirmed_per_s": 78.77,
+      "p95_ms": 14.16,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.037,
+      "attempts": 4798,
+      "confirmed": 4798,
+      "errors": {},
+      "confirmed_per_s": 79.92,
+      "p95_ms": 12.98,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.04,
+      "attempts": 4886,
+      "confirmed": 4886,
+      "errors": {},
+      "confirmed_per_s": 81.38,
+      "p95_ms": 11.51,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.044,
+      "attempts": 4917,
+      "confirmed": 4917,
+      "errors": {},
+      "confirmed_per_s": 81.89,
+      "p95_ms": 10.38,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.048,
+      "attempts": 4854,
+      "confirmed": 4854,
+      "errors": {},
+      "confirmed_per_s": 80.83,
+      "p95_ms": 11.54,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.034,
+      "attempts": 4572,
+      "confirmed": 4572,
+      "errors": {},
+      "confirmed_per_s": 76.16,
+      "p95_ms": 15.24,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.019,
+      "attempts": 4783,
+      "confirmed": 4783,
+      "errors": {},
+      "confirmed_per_s": 79.69,
+      "p95_ms": 13.2,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.042,
+      "attempts": 4857,
+      "confirmed": 4857,
+      "errors": {},
+      "confirmed_per_s": 80.89,
+      "p95_ms": 12.06,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.024,
+      "attempts": 4695,
+      "confirmed": 4695,
+      "errors": {},
+      "confirmed_per_s": 78.22,
+      "p95_ms": 14.19,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.038,
+      "attempts": 4578,
+      "confirmed": 4578,
+      "errors": {},
+      "confirmed_per_s": 76.25,
+      "p95_ms": 15.32,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.041,
+      "attempts": 4500,
+      "confirmed": 4500,
+      "errors": {},
+      "confirmed_per_s": 74.95,
+      "p95_ms": 16.28,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.05,
+      "attempts": 4578,
+      "confirmed": 4578,
+      "errors": {},
+      "confirmed_per_s": 76.24,
+      "p95_ms": 15.84,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.028,
+      "attempts": 4511,
+      "confirmed": 4511,
+      "errors": {},
+      "confirmed_per_s": 75.15,
+      "p95_ms": 16.43,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.048,
+      "attempts": 4568,
+      "confirmed": 4568,
+      "errors": {},
+      "confirmed_per_s": 76.07,
+      "p95_ms": 15.8,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.033,
+      "attempts": 4671,
+      "confirmed": 4671,
+      "errors": {},
+      "confirmed_per_s": 77.81,
+      "p95_ms": 14.51,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.044,
+      "attempts": 4863,
+      "confirmed": 4863,
+      "errors": {},
+      "confirmed_per_s": 80.99,
+      "p95_ms": 11.64,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.029,
+      "attempts": 4858,
+      "confirmed": 4858,
+      "errors": {},
+      "confirmed_per_s": 80.93,
+      "p95_ms": 11.95,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.036,
+      "attempts": 4803,
+      "confirmed": 4803,
+      "errors": {},
+      "confirmed_per_s": 80.0,
+      "p95_ms": 12.87,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.046,
+      "attempts": 4565,
+      "confirmed": 4565,
+      "errors": {},
+      "confirmed_per_s": 76.02,
+      "p95_ms": 15.85,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.013,
+      "attempts": 4544,
+      "confirmed": 4544,
+      "errors": {},
+      "confirmed_per_s": 75.72,
+      "p95_ms": 16.04,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    },
+    {
+      "duration_s": 60.039,
+      "attempts": 4586,
+      "confirmed": 4586,
+      "errors": {},
+      "confirmed_per_s": 76.38,
+      "p95_ms": 15.75,
+      "backends": [
+        "api1",
+        "api2"
+      ]
+    }
+  ],
+  "attempts": 141528,
+  "confirmed": 141528,
+  "committed": 141528,
+  "initial_stock": 280000,
+  "final_stock": 138472,
+  "duration_s": 1801.121
+}

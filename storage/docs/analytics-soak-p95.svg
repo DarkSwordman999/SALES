@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="300" viewBox="0 0 1000 300" font-family="Arial,sans-serif" fill="#ecf3ff">
+<title>Аналитика · 15 мин · 8 215 запросов · 9,13 в секунду. p95 по минутам в миллисекундах</title>
+<rect width="1000" height="300" rx="18" fill="#101e32"/>
+<text x="34" y="43" font-size="24" font-weight="bold">Аналитика · 15 мин · 8 215 запросов · 9,13 в секунду</text>
+<text x="960" y="43" font-size="19" text-anchor="end">p95, мс</text>
+<path d="M92 235h848" stroke="#384c64"/>
+<text x="78" y="241" text-anchor="end" font-size="17">0</text>
+<path d="M92 161.0h848" stroke="#384c64"/>
+<text x="78" y="167.0" text-anchor="end" font-size="17">350</text>
+<path d="M92 87h848" stroke="#384c64"/>
+<text x="78" y="93" text-anchor="end" font-size="17">700</text>
+<rect x="99.35" y="90.01" width="41.83" height="144.99" rx="2" fill="#ffc66d"><title>1 мин · 685.74 мс</title></rect>
+<text x="120.27" y="267" text-anchor="middle" font-size="16">1</text>
+<text x="120.27" y="79.01" text-anchor="middle" fill="#ffc66d" font-size="17">685,74</text>
+<rect x="155.88" y="122.23" width="41.83" height="112.77" rx="2" fill="#51e1bf"><title>2 мин · 533.38 мс</title></rect>
+<rect x="212.42" y="122.71" width="41.83" height="112.29" rx="2" fill="#51e1bf"><title>3 мин · 531.09 мс</title></rect>
+<rect x="268.95" y="122.50" width="41.83" height="112.50" rx="2" fill="#51e1bf"><title>4 мин · 532.09 мс</title></rect>
+<rect x="325.48" y="121.80" width="41.83" height="113.20" rx="2" fill="#51e1bf"><title>5 мин · 535.42 мс</title></rect>
+<text x="346.40" y="267" text-anchor="middle" font-size="16">5</text>
+<rect x="382.02" y="123.23" width="41.83" height="111.77" rx="2" fill="#51e1bf"><title>6 мин · 528.66 мс</title></rect>
+<rect x="438.55" y="118.99" width="41.83" height="116.01" rx="2" fill="#51e1bf"><title>7 мин · 548.68 мс</title></rect>
+<rect x="495.08" y="121.72" width="41.83" height="113.28" rx="2" fill="#51e1bf"><title>8 мин · 535.78 мс</title></rect>
+<rect x="551.62" y="124.37" width="41.83" height="110.63" rx="2" fill="#51e1bf"><title>9 мин · 523.27 мс</title></rect>
+<rect x="608.15" y="122.58" width="41.83" height="112.42" rx="2" fill="#51e1bf"><title>10 мин · 531.72 мс</title></rect>
+<text x="629.07" y="267" text-anchor="middle" font-size="16">10</text>
+<rect x="664.68" y="123.58" width="41.83" height="111.42" rx="2" fill="#51e1bf"><title>11 мин · 526.99 мс</title></rect>
+<rect x="721.22" y="122.95" width="41.83" height="112.05" rx="2" fill="#51e1bf"><title>12 мин · 529.96 мс</title></rect>
+<rect x="777.75" y="123.72" width="41.83" height="111.28" rx="2" fill="#51e1bf"><title>13 мин · 526.33 мс</title></rect>
+<rect x="834.28" y="119.44" width="41.83" height="115.56" rx="2" fill="#51e1bf"><title>14 мин · 546.55 мс</title></rect>
+<rect x="890.82" y="122.70" width="41.83" height="112.30" rx="2" fill="#51e1bf"><title>15 мин · 531.15 мс</title></rect>
+<text x="911.73" y="267" text-anchor="middle" font-size="16">15</text>
+<text x="977" y="267" text-anchor="end" font-size="16">мин</text>
+</svg>
