@@ -17,6 +17,19 @@ class ReportTests(unittest.TestCase):
     def load(self, path):
         return json.loads(path.read_text(encoding="utf-8"))
 
+    def test_two_site_ci_evidence(self):
+        for run in ("52368728845", "52372126226"):
+            with self.subTest(run=run):
+                data = self.load(ROOT / "geo" / f"run-{run}.json")
+                self.assertIs(data["different_kernels"], True)
+                self.assertIs(data["online_replay"], True)
+                self.assertEqual(
+                    data["matched_rows"], data["base_rows"] + data["wal_sales"]
+                )
+                self.assertEqual(data["refunds"], 1)
+                self.assertEqual(data["stock_after_new_sale"], 4999)
+                self.assertGreater(data["stop_to_checked_sale_s"], 0)
+
     def test_completed_ci_artifacts_and_svg(self):
         for path in (CHECKOUT, ANALYTICS):
             with self.subTest(path=path):
