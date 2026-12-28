@@ -1,16 +1,23 @@
-from .security import production, secret
-from .metrics import latency, fallback
-from clickhouse_connect.driver.exceptions import ClickHouseError
-from urllib3.exceptions import HTTPError
-import json, logging, os, time, uuid, hashlib
+import hashlib
+import json
+import logging
+import os
+import time
+import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from functools import lru_cache
+
 import redis
-from .db import pg, ch
+from clickhouse_connect.driver.exceptions import ClickHouseError
+from urllib3.exceptions import HTTPError
+
+from .db import ch, pg
+from .ir import Query, Refund, Sale
+from .metrics import fallback, latency
 from .registry import physical_mappings
-from .translators import postgres, clickhouse
-from .ir import Query, Sale, Refund
+from .security import production, secret
+from .translators import clickhouse, postgres
 
 log = logging.getLogger("sales.router")
 log.setLevel(logging.INFO)
@@ -53,7 +60,11 @@ def execute(q, engine, p):
     if engine == "clickhouse":
         with ch() as c:
             sql, args = clickhouse(q)
-            rows = c.query(sql, parameters=args).named_results()
+            rows = c.query(
+                sql,
+                parameters=args,
+                settings={"max_execution_time": 15, "max_memory_usage": 536870912},
+            ).named_results()
     else:
         cur = p.execute(*postgres(q))
         rows = [dict(zip([d.name for d in cur.description], r)) for r in cur]
@@ -170,6 +181,7 @@ def query(logical_query):
                 dict(
                     query_id=uid,
                     engine=engine,
+                    outcome=outcome,
                     reason=reason,
                     latency_ms=(time.perf_counter() - t) * 1000,
                 )

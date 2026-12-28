@@ -31,6 +31,11 @@ post() {
 readkey=$(cat .runtime/read_token)
 writekey=$(cat .runtime/write_token)
 post invalid "$report" 401
+post "$readkey" '{"table":"sale","select":["PRIVATE_MARKER"]}' 422
+! grep -q PRIVATE_MARKER .runtime/response
+post "$readkey" '{"table":"sale","limit":100000}' 422
+http -D - -o /dev/null "$url/ready" | grep -iq '^x-frame-options: DENY'
+http -D - -o /dev/null "$url/ready" | grep -iq '^content-security-policy:'
 post "$readkey" "$sale" 401
 post "$writekey" "$report" 401
 post "$writekey" "$sale" 200
@@ -62,6 +67,11 @@ else:
 with pg() as p:
     assert not p.execute("select has_table_privilege(current_user,'sales_operations.sale','UPDATE')").fetchone()[0]
     assert not p.execute("select has_schema_privilege(current_user,'bridge','CREATE')").fetchone()[0]
+    assert not p.execute("select has_database_privilege(current_user,current_database(),'TEMP')").fetchone()[0]
+    assert p.execute("select rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls from pg_roles where rolname=current_user").fetchone() == (False,)
+    assert p.execute("show search_path").fetchone()[0] == "pg_catalog, pg_temp"
+    assert not p.execute("select has_function_privilege(current_user,'bridge.capture()','EXECUTE')").fetchone()[0]
+
 PY
 dc run --no-deps --rm migrate
 dc exec -T worker python -m app verify

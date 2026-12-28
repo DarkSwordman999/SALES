@@ -1,7 +1,9 @@
-from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from .registry import physical_mappings
 
 
@@ -17,11 +19,11 @@ class Filter(Strict):
 
 class Query(Strict):
     table: Literal["sale", "stock", "store", "product"]
-    select: list[str] = []
+    select: list[str] = Field(default_factory=list, max_length=16)
     filters: list[Filter] = Field(default_factory=list, max_length=32)
     aggregate: Literal["sum", "count", "min", "max", "avg"] | None = None
     field: str = "*"
-    group_by: list[str] = []
+    group_by: list[str] = Field(default_factory=list, max_length=16)
     order_by: list[str] = Field(default_factory=list, max_length=16)
     limit: int = Field(default=1000, ge=1, le=10000)
     transaction: bool = False
@@ -46,6 +48,8 @@ class Query(Strict):
             output
         ):
             raise ValueError("Unknown or duplicate column")
+        if len({k.removeprefix("-") for k in self.order_by}) != len(self.order_by):
+            raise ValueError("Duplicate sort column")
         if any(k.removeprefix("-") not in output for k in self.order_by):
             raise ValueError("Order by output fields only")
         for f in self.filters:
@@ -77,18 +81,29 @@ def cast(f):
         return x
     if f.field.endswith("_name"):
         return str(v)
-    return int(v)
+    n = int(v)
+    # Match the physical types before a request reaches either database.
+    lo, hi = (
+        (-(2**63), 2**63 - 1)
+        if f.field == "sale_id"
+        else (0, 1)
+        if f.field == "is_return"
+        else (-(2**31), 2**31 - 1)
+    )
+    if not lo <= n <= hi:
+        raise ValueError("Integer out of range")
+    return n
 
 
 class Sale(Strict):
     operation: Literal["sell"]
-    store_id: int
-    product_id: int
+    store_id: int = Field(ge=-(2**31), le=2**31 - 1)
+    product_id: int = Field(ge=-(2**31), le=2**31 - 1)
     terminal_id: str = Field(min_length=1, max_length=128)
     receipt_no: str = Field(min_length=1, max_length=128)
-    quantity: int = Field(gt=0)
+    quantity: int = Field(gt=0, le=2**31 - 1)
 
 
 class Refund(Strict):
     operation: Literal["refund"]
-    sale_id: int
+    sale_id: int = Field(gt=0, le=2**63 - 1)

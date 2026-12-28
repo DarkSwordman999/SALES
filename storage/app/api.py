@@ -1,20 +1,21 @@
-from .security import production, tokens, check
-from fastapi import Header, Response
-from fastapi.responses import JSONResponse
-from psycopg import OperationalError
-from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
-from .metrics import age, pending
-from clickhouse_connect.driver.exceptions import ClickHouseError
-from urllib3.exceptions import HTTPError
+import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Literal
-import os, logging
-from fastapi import FastAPI
+
 from apscheduler.schedulers.background import BackgroundScheduler
-from .db import pg, ch
-from .router import query, Query, Sale, Refund
-from fastapi import HTTPException
-from psycopg import IntegrityError, errors
+from clickhouse_connect.driver.exceptions import ClickHouseError
+from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from psycopg import IntegrityError, OperationalError, errors
+from urllib3.exceptions import HTTPError
+
+from .db import ch, pg
+from .metrics import age, pending
+from .router import Query, Refund, Sale, query
+from .security import check, production, tokens
 from .sync import run
 
 logging.basicConfig(level=logging.INFO)
@@ -46,11 +47,23 @@ def authorize(header):
     check(header, "write")
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    # FastAPI's default body includes submitted input, including arbitrary text.
+    return JSONResponse(status_code=422, content={"detail": "Invalid request"})
+
+
 async def unavailable(request, exc):
     return JSONResponse(status_code=503, content={"detail": "Storage unavailable"})
 
 
-for error in (OperationalError, ClickHouseError, HTTPError):
+for error in (
+    OperationalError,
+    ClickHouseError,
+    HTTPError,
+    errors.QueryCanceled,
+    errors.LockNotAvailable,
+):
     app.add_exception_handler(error, unavailable)
 
 

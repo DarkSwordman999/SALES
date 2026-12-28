@@ -1,7 +1,8 @@
-from .security import production
 import os
-from .db import pg, ch
+
+from .db import ch, pg
 from .registry import facts
+from .security import production
 
 
 def checks(m):
@@ -135,7 +136,7 @@ def run(mode="sync-inc"):
                             p.execute(f"DROP TABLE bridge.batch_{name}")
             status = "ok"
         except Exception as e:
-            detail = str(e) if isinstance(e, ValueError) else type(e).__name__
+            detail = type(e).__name__
             logging.error("sync %s", detail)
             p.execute("UPDATE bridge.state SET checked=NULL")
             raise

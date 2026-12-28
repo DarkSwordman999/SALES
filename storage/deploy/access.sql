@@ -1,3 +1,10 @@
+-- Dedicated SALES database only: deny implicit PUBLIC privileges.
+REVOKE CONNECT, TEMPORARY ON DATABASE sales FROM PUBLIC;
+GRANT CONNECT ON DATABASE sales TO sales_api,sales_sync;
+ALTER ROLE sales_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE sales_api NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE sales_sync NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER DEFAULT PRIVILEGES FOR ROLE sales_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON SCHEMA bridge,sales_operations FROM PUBLIC;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA bridge,sales_operations FROM PUBLIC;
@@ -17,3 +24,7 @@ ALTER ROLE sales_api SET statement_timeout='15s';
 ALTER ROLE sales_api SET lock_timeout='3s';
 ALTER ROLE sales_api SET idle_in_transaction_session_timeout='60s';
 ALTER ROLE sales_sync SET statement_timeout='10min';
+
+ALTER ROLE sales_api SET search_path=pg_catalog,pg_temp;
+ALTER ROLE sales_sync SET search_path=pg_catalog,pg_temp;
+ALTER ROLE sales_api SET idle_session_timeout='60s';
