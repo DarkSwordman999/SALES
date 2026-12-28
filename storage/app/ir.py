@@ -78,3 +78,17 @@ def cast(f):
     if f.field.endswith("_name"):
         return str(v)
     return int(v)
+
+
+class Sale(Strict):
+    operation: Literal["sell"]
+    store_id: int
+    product_id: int
+    terminal_id: str = Field(min_length=1, max_length=128)
+    receipt_no: str = Field(min_length=1, max_length=128)
+    quantity: int = Field(gt=0)
+
+
+class Refund(Strict):
+    operation: Literal["refund"]
+    sale_id: int

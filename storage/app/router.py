@@ -6,7 +6,7 @@ import redis
 from .db import pg, ch
 from .registry import physical_mappings
 from .translators import postgres, clickhouse
-from .ir import Query
+from .ir import Query, Sale, Refund
 
 log = logging.getLogger("sales.router")
 log.setLevel(logging.INFO)
@@ -56,13 +56,43 @@ def execute(q, engine, p):
 
 
 def query(logical_query):
-    q = Query.model_validate(logical_query)
+    if isinstance(logical_query, dict) and "operation" in logical_query:
+        logical_query = (
+            Sale if logical_query["operation"] == "sell" else Refund
+        ).model_validate(logical_query)
+    write = isinstance(logical_query, (Sale, Refund))
+    q = logical_query if write else Query.model_validate(logical_query)
     t = time.perf_counter()
     uid = str(uuid.uuid4())
     engine = "postgres"
-    reason = "transaction" if q.transaction else "projection"
+    reason = "transaction" if write or q.transaction else "projection"
     try:
         with pg() as p:
+            if write:
+                if isinstance(q, Sale):
+                    cur = p.execute(
+                        "SELECT sales_operations.record_sale(%s,%s,%s,%s,%s)",
+                        (
+                            q.store_id,
+                            q.product_id,
+                            q.terminal_id,
+                            q.receipt_no,
+                            q.quantity,
+                        ),
+                    )
+                    row = {
+                        "unit_price": str(cur.fetchone()[0]),
+                        "sale_id": p.execute(
+                            "SELECT currval(pg_get_serial_sequence('sales_operations.sale','sale_id'))"
+                        ).fetchone()[0],
+                    }
+                else:
+                    row = {
+                        "refunded": p.execute(
+                            "SELECT bridge.refund(%s)", (q.sale_id,)
+                        ).fetchone()[0]
+                    }
+                return dict(query_id=uid, engine=engine, reason=reason, rows=[row])
             m = physical_mappings[q.table]
             key = None
             hit = None

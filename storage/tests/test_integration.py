@@ -95,3 +95,32 @@ def test_pipeline(caplog, monkeypatch):
                 == router.query(dict(spec, transaction=True))["rows"]
             )
     run("verify")
+
+
+@pytest.mark.skipif(not os.getenv("TEST_PG"), reason="demo only")
+def test_api_write():
+    import uuid
+    from fastapi.testclient import TestClient
+    from app.api import app
+
+    client = TestClient(app)
+    req = dict(
+        operation="sell",
+        store_id=1,
+        product_id=1,
+        terminal_id="api",
+        receipt_no=str(uuid.uuid4()),
+        quantity=1,
+    )
+    response = client.post("/query", json=req)
+    assert response.status_code == 200, response.text
+    sale = response.json()["rows"][0]["sale_id"]
+    assert client.post("/query", json=req).status_code == 409
+    for expected in [True, False]:
+        assert client.post(
+            "/query", json=dict(operation="refund", sale_id=sale)
+        ).json()["rows"] == [dict(refunded=expected)]
+    assert (
+        client.post("/query", json=dict(table="sale", select=["unknown"])).status_code
+        == 422
+    )

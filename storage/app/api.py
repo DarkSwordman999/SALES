@@ -4,7 +4,9 @@ import os, logging
 from fastapi import FastAPI
 from apscheduler.schedulers.background import BackgroundScheduler
 from .db import pg, ch
-from .router import query, Query
+from .router import query, Query, Sale, Refund
+from fastapi import HTTPException
+from psycopg import IntegrityError, errors
 from .sync import run
 
 logging.basicConfig(level=logging.INFO)
@@ -26,8 +28,11 @@ app = FastAPI(lifespan=lifespan)
 
 
 @app.post("/query")
-def dispatch(q: Query):
-    return query(q)
+def dispatch(q: Query | Sale | Refund):
+    try:
+        return query(q)
+    except (IntegrityError, errors.RaiseException) as e:
+        raise HTTPException(409, "Receipt conflict or insufficient stock") from e
 
 
 @app.post("/sync")
