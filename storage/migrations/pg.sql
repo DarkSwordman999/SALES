@@ -27,3 +27,63 @@ CREATE TABLE IF NOT EXISTS bridge.sync_runs(
  rows bigint,status text,detail text);
 CREATE TABLE IF NOT EXISTS bridge.state(
  name text PRIMARY KEY,mark bigint,checked timestamptz,generation uuid);
+
+CREATE TABLE IF NOT EXISTS bridge.deleted_sale AS SELECT * FROM bridge.sale WITH NO DATA;
+CREATE TABLE IF NOT EXISTS bridge.deleted_stock AS SELECT * FROM bridge.stock WITH NO DATA;
+CREATE OR REPLACE VIEW bridge.delta_sale AS SELECT * FROM bridge.sale UNION ALL SELECT * FROM bridge.deleted_sale;
+CREATE OR REPLACE VIEW bridge.delta_stock AS SELECT * FROM bridge.stock UNION ALL SELECT * FROM bridge.deleted_stock;
+
+CREATE OR REPLACE FUNCTION bridge.capture() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN
+  IF TG_TABLE_NAME='sale' THEN
+   INSERT INTO bridge.deleted_sale SELECT sale_id,sale_date,store_id,product_id,quantity,
+     updated_at,store_name,product_name,amount,is_return,nextval('bridge.rev'),1
+     FROM bridge.sale WHERE sale_id=OLD.sale_id;
+  ELSE
+   INSERT INTO bridge.deleted_stock SELECT store_id,product_id,quantity,updated_at,store_name,
+     product_name,nextval('bridge.rev'),1 FROM bridge.stock
+     WHERE store_id=OLD.store_id AND product_id=OLD.product_id;
+  END IF;
+  RETURN OLD;
+ END IF;
+ IF TG_OP='UPDATE' THEN
+  IF (OLD.store_id,OLD.product_id) IS DISTINCT FROM (NEW.store_id,NEW.product_id) THEN
+   RAISE EXCEPTION 'Immutable stock key';
+  END IF;
+  IF TG_TABLE_NAME='sale' THEN
+   IF (OLD.sale_id,OLD.sold_at) IS DISTINCT FROM (NEW.sale_id,NEW.sold_at) THEN
+    RAISE EXCEPTION 'Immutable receipt identity';
+   END IF;
+  END IF;
+ END IF;
+ NEW.updated_at=clock_timestamp();
+ NEW.revision=nextval('bridge.rev');
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER capture BEFORE INSERT OR UPDATE OR DELETE ON sales_operations.sale
+ FOR EACH ROW EXECUTE FUNCTION bridge.capture();
+CREATE OR REPLACE TRIGGER capture BEFORE INSERT OR UPDATE OR DELETE ON sales_operations.stock
+ FOR EACH ROW EXECUTE FUNCTION bridge.capture();
+CREATE OR REPLACE FUNCTION bridge.rename_dimension() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE col text;
+BEGIN
+ col=CASE WHEN TG_TABLE_NAME='МАГАЗИН' THEN 'store_id' ELSE 'product_id' END;
+ EXECUTE format('UPDATE sales_operations.stock SET on_hand=on_hand WHERE %I=$1',col) USING NEW."код";
+ EXECUTE format('UPDATE sales_operations.sale SET quantity=quantity WHERE %I=$1',col) USING NEW."код";
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER bridge_rename AFTER UPDATE OF "название" ON public."МАГАЗИН"
+ FOR EACH ROW EXECUTE FUNCTION bridge.rename_dimension();
+CREATE OR REPLACE TRIGGER bridge_rename AFTER UPDATE OF "наименование" ON public."ТОВАР"
+ FOR EACH ROW EXECUTE FUNCTION bridge.rename_dimension();
+
+CREATE OR REPLACE FUNCTION bridge.refund(id bigint) RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE r sales_operations.sale%ROWTYPE;
+BEGIN
+ UPDATE sales_operations.sale SET is_return=true WHERE sale_id=id AND NOT is_return RETURNING * INTO r;
+ IF NOT FOUND THEN RETURN false; END IF;
+ UPDATE sales_operations.stock SET on_hand=on_hand+r.quantity
+ WHERE store_id=r.store_id AND product_id=r.product_id;
+ RETURN true;
+END $$;
