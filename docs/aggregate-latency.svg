@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="366" viewBox="0 0 1000 366" font-family="Arial, sans-serif" fill="#ecf3ff">
+<title>Медианное время агрегатов, миллисекунды</title>
+<rect width="1000" height="366" rx="18" fill="#101e32"/>
+<text x="34" y="46" font-size="25" font-weight="bold">Время запроса · p50, мс</text>
+<text x="539" y="45" font-size="19" fill="#8bbcff">● PostgreSQL</text>
+<text x="709" y="45" font-size="19" fill="#51e1bf">● ClickHouse</text>
+<text x="965" y="45" font-size="16" text-anchor="end" fill="#c0ccdf">PG / CH</text>
+<text x="34" y="110" font-size="20" font-weight="bold">SUM</text>
+<text x="965" y="111" text-anchor="end" font-size="25" font-weight="bold" fill="#51e1bf">5,07×</text>
+<rect x="142" y="82" width="601" height="17" rx="4" fill="#8bbcff"/>
+<text x="755" y="97" font-size="18">69,854</text>
+<rect x="142" y="109" width="118" height="17" rx="4" fill="#51e1bf"/>
+<text x="272" y="124" font-size="18">13,774</text>
+<text x="34" y="191" font-size="20" font-weight="bold">AVG</text>
+<text x="965" y="192" text-anchor="end" font-size="25" font-weight="bold" fill="#51e1bf">5,21×</text>
+<rect x="142" y="163" width="600" height="17" rx="4" fill="#8bbcff"/>
+<text x="754" y="178" font-size="18">69,711</text>
+<rect x="142" y="190" width="115" height="17" rx="4" fill="#51e1bf"/>
+<text x="269" y="205" font-size="18">13,383</text>
+<text x="34" y="272" font-size="20" font-weight="bold">COUNT</text>
+<text x="965" y="273" text-anchor="end" font-size="25" font-weight="bold" fill="#51e1bf">5,15×</text>
+<rect x="142" y="244" width="581" height="17" rx="4" fill="#8bbcff"/>
+<text x="735" y="259" font-size="18">67,501</text>
+<rect x="142" y="271" width="113" height="17" rx="4" fill="#51e1bf"/>
+<text x="267" y="286" font-size="18">13,109</text>
+<path d="M34 308H966" stroke="#384c64"/>
+<text x="34" y="342" font-size="18" fill="#bfcee2">201 005 чеков   /   1 магазин   /   30 замеров после прогрева   /   меньше — быстрее</text>
+</svg>
