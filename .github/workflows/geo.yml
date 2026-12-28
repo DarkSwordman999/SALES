@@ -1,0 +1,97 @@
+name: SALES two-site recovery
+on:
+  push:
+    branches: [main, validation/sales-geo]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  primary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: geo-a-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash storage/geo/wait.sh recipient
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: recipient-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer
+      - run: bash storage/geo/ci.sh init
+      - uses: actions/upload-artifact@v6
+        with:
+          name: seed-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/transfer/base.tar.gz.age
+            ${{ runner.temp }}/transfer/kernel
+          retention-days: 1
+          if-no-files-found: error
+      - run: bash storage/geo/wait.sh standby
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: standby-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer
+      - run: bash storage/geo/ci.sh ship
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/wal/
+          retention-days: 1
+          if-no-files-found: error
+      - if: failure()
+        run: bash storage/geo/site.sh primary compose logs --tail 30 | sed -E 's/[[:xdigit:]]{64}/[redacted]/g'
+  standby:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: geo-b-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y age
+      - run: bash storage/geo/ci.sh key
+      - uses: actions/upload-artifact@v6
+        with:
+          name: recipient-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/recipient
+          retention-days: 1
+          if-no-files-found: error
+      - run: bash storage/geo/wait.sh seed
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: seed-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer
+      - run: bash storage/geo/ci.sh seed
+      - uses: actions/upload-artifact@v6
+        with:
+          name: standby-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/ready
+          retention-days: 1
+          if-no-files-found: error
+      - run: bash storage/geo/wait.sh wal
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: wal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/wal
+      - run: bash storage/geo/ci.sh recover
+      - uses: actions/upload-artifact@v6
+        with:
+          name: recovery-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/result.json
+          retention-days: 30
+          if-no-files-found: error
+      - if: failure()
+        run: bash storage/geo/site.sh standby compose logs --tail 30 | sed -E 's/[[:xdigit:]]{64}/[redacted]/g'

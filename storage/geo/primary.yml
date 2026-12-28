@@ -1,0 +1,16 @@
+# Overlay for ../deploy/compose.yml. Paths are relative to the first file.
+services:
+  postgres:
+    image: sales-geo-pg:16
+    build: ../geo
+    volumes:
+      - ./.runtime/geo-out:/export
+      - ./.runtime/recipient:/recipient:ro
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - archive_command=archive.sh %p %f

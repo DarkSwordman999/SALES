@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: sales-geo-pg:16
+    build: ../geo
+    entrypoint: ["/usr/local/bin/standby.sh"]
+    command: ["postgres", "-c", "restore_command=restore.sh %f %p", "-c", "hot_standby=on"]
+    volumes:
+      - ./.runtime/geo-in:/import:ro
+      - ./.runtime/identity:/identity:ro
